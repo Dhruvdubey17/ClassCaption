@@ -14,6 +14,10 @@ work="$(cd "$1" && pwd)"
 buildroot="$work/buildroot-$BUILDROOT_VERSION"
 output="$work/output"
 git() { command git -c safe.directory='*' "$@"; }
+# Containers build as root, which a few GNU configure scripts refuse unless told it's on purpose.
+if [[ $EUID -eq 0 ]]; then
+    export FORCE_UNSAFE_CONFIGURE=1
+fi
 
 if [[ ! -d "$buildroot" ]]; then
     tarball="$work/buildroot-$BUILDROOT_VERSION.tar.xz"
