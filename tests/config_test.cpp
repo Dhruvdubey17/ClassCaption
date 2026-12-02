@@ -158,3 +158,16 @@ TEST_CASE("saving window frames is off unless a folder is given") {
     CHECK(Config{}.frames_dir.empty());
     CHECK(parse_config("frames_dir = docs/frames").frames_dir == "docs/frames");
 }
+
+TEST_CASE("live settings are the ones a running session can change") {
+    Config config;
+    config.vad_threshold = 0.7F;
+    config.highpass_hz = 100;
+    config.adaptive_step = true;
+    config.target_delay_ms = 1500;
+    const LiveSettings live = live_settings(config);
+    CHECK(live.vad_threshold == doctest::Approx(0.7));
+    CHECK(live.highpass_hz == 100);
+    CHECK(live.adaptive_step);
+    CHECK(live.target_delay_ms == 1500);
+}

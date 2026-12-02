@@ -185,3 +185,37 @@ TEST_CASE("each run starts a fresh session, so a second run captions the same") 
     // Lecture time starts again at zero.
     CHECK(second.finals.front().start == first.finals.front().start);
 }
+
+TEST_CASE("a settings change reaches the next run") {
+    MemorySink sink;
+    Pipeline pipeline(test_config(), {&sink});
+    LiveSettings settings = live_settings(test_config());
+    // Silero never scores a frame at full certainty, so nothing counts as speech.
+    settings.vad_threshold = 1.0F;
+    pipeline.change_settings(settings);
+
+    FileSource source(fixtures::kJfkWav, FileSource::Pace::as_fast_as_possible);
+    const atomic<bool> stop{false};
+    pipeline.run(source, stop);
+    CHECK(sink.finals.empty());
+}
+
+TEST_CASE("settings can change from another thread while a run is going") {
+    MemorySink sink;
+    Pipeline pipeline(test_config(), {&sink});
+    FileSource source(fixtures::kJfkWav, FileSource::Pace::as_fast_as_possible);
+    atomic<bool> stop{false};
+    atomic<bool> done{false};
+    thread changer([&] {
+        LiveSettings settings = live_settings(test_config());
+        for (int i = 0; !done; ++i) {
+            settings.highpass_hz = i % 2 == 0 ? 100 : 0;
+            pipeline.change_settings(settings);
+            this_thread::sleep_for(5ms);
+        }
+    });
+    pipeline.run(source, stop);
+    done = true;
+    changer.join();
+    CHECK(count_of(sink.normalized_text(), "ask not what your country can do for you") == 1);
+}

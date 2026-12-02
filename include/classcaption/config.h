@@ -50,6 +50,16 @@ struct Config {
     std::filesystem::path frames_dir;
 };
 
+// The settings a running session can change between passes, through the control socket.
+struct LiveSettings {
+    float vad_threshold = 0.0F;
+    int highpass_hz = 0;
+    bool adaptive_step = false;
+    int target_delay_ms = 0;
+};
+
+LiveSettings live_settings(const Config& config);
+
 class ConfigError : public std::runtime_error {
   public:
     using std::runtime_error::runtime_error;

@@ -184,6 +184,13 @@ Config apply_args(Config config, span<const string> args) {
     return config;
 }
 
+LiveSettings live_settings(const Config& config) {
+    return {.vad_threshold = config.vad_threshold,
+            .highpass_hz = config.highpass_hz,
+            .adaptive_step = config.adaptive_step,
+            .target_delay_ms = config.target_delay_ms};
+}
+
 pair<optional<filesystem::path>, vector<string>> take_config_flag(span<const string> args) {
     optional<filesystem::path> config_file;
     vector<string> rest;

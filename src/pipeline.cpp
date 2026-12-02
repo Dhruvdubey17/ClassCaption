@@ -49,6 +49,11 @@ Pipeline::Pipeline(Config config, vector<CaptionSink*> sinks)
       gate_(config_.vad_threshold, kPauseFrames),
       step_controller_(step_controller_settings(config_)), sinks_(std::move(sinks)) {}
 
+void Pipeline::change_settings(const LiveSettings& settings) {
+    const scoped_lock lock(settings_mutex_);
+    settings_change_ = settings;
+}
+
 void Pipeline::run(AudioSource& source, const atomic<bool>& stop, WavWriter* recording) {
     start_fresh();
     RingBuffer ring(kRingSamples);
@@ -58,6 +63,7 @@ void Pipeline::run(AudioSource& source, const atomic<bool>& stop, WavWriter* rec
     vector<float> chunk(static_cast<size_t>(kSampleRate) / 10);
 
     while (!stop) {
+        apply_settings_change();
         const size_t count = ring.pop(chunk);
         if (count == 0) {
             if (source.finished() && ring.size() == 0) {
@@ -90,6 +96,7 @@ void Pipeline::run(AudioSource& source, const atomic<bool>& stop, WavWriter* rec
 }
 
 void Pipeline::start_fresh() {
+    apply_settings_change();
     highpass_ = HighPassBiquad(config_.highpass_hz, kSampleRate);
     vad_.reset();
     gate_ = SpeechGate(config_.vad_threshold, kPauseFrames);
@@ -101,6 +108,28 @@ void Pipeline::start_fresh() {
     scored_samples_ = 0;
     utterance_start_ = 0;
     samples_at_last_pass_ = 0;
+}
+
+void Pipeline::apply_settings_change() {
+    optional<LiveSettings> change;
+    {
+        const scoped_lock lock(settings_mutex_);
+        change.swap(settings_change_);
+    }
+    if (!change) {
+        return;
+    }
+    // Rebuild only what changed, so a new target delay doesn't cut the utterance in progress.
+    if (change->vad_threshold != config_.vad_threshold) {
+        config_.vad_threshold = change->vad_threshold;
+        gate_ = SpeechGate(config_.vad_threshold, kPauseFrames);
+    }
+    if (change->highpass_hz != config_.highpass_hz) {
+        config_.highpass_hz = change->highpass_hz;
+        highpass_ = HighPassBiquad(config_.highpass_hz, kSampleRate);
+    }
+    config_.adaptive_step = change->adaptive_step;
+    config_.target_delay_ms = change->target_delay_ms;
 }
 
 void Pipeline::on_frame(span<const float> frame, bool is_speech) {
