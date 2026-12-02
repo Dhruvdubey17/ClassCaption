@@ -6,6 +6,8 @@
 #include <array>
 #include <atomic>
 #include <doctest.h>
+#include <fstream>
+#include <iterator>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string>
@@ -120,6 +122,7 @@ TEST_CASE("the control socket starts, reports on and stops a live session") {
 TEST_CASE("a session that runs to the end of its input reports its captions") {
     Config config = test_config();
     config.realtime_input = false;
+    config.event_log = fixtures::temp_path("session_events.tsv");
     LiveSession session(config);
     session.start(fixtures::kJfkWav);
     for (int i = 0; i < 600 && session.status().running; ++i) {
@@ -130,4 +133,8 @@ TEST_CASE("a session that runs to the end of its input reports its captions") {
     CHECK(status.words >= 20);
     CHECK(status.delay_ms != 0);
     CHECK_FALSE(status.caption.empty());
+
+    ifstream events(config.event_log);
+    string text((istreambuf_iterator<char>(events)), istreambuf_iterator<char>());
+    CHECK(text.find("\tpass\t") != string::npos);
 }

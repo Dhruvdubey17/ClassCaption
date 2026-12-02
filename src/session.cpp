@@ -1,6 +1,7 @@
 #include "classcaption/session.h"
 
 #include "classcaption/caption_log.h"
+#include "classcaption/event_log_sink.h"
 #include "classcaption/file_source.h"
 #include "classcaption/mic_source.h"
 #include "classcaption/session_files.h"
@@ -40,12 +41,16 @@ struct LiveSession::Run {
         if (config.save_audio) {
             recording.emplace(files.audio);
         }
+        if (!config.event_log.empty()) {
+            event_log.emplace(config.event_log);
+        }
     }
 
     SessionFiles files;
     VttSink captions;
     CaptionLog log;
     optional<WavWriter> recording;
+    optional<EventLogSink> event_log;
     unique_ptr<AudioSource> source;
     atomic<bool> stop{false};
     atomic<bool> finished{false};
@@ -70,9 +75,14 @@ void LiveSession::start(const filesystem::path& input) {
     }
     filesystem::create_directories(session_config.output_dir);
     run_ = make_unique<Run>(session_config);
-    pipeline_.set_sinks({&run_->captions, &run_->log});
-
     Run& run = *run_;
+    vector<CaptionSink*> sinks = {&run.captions, &run.log};
+    if (run.event_log) {
+        sinks.push_back(&*run.event_log);
+        run.event_log->mark_start();
+    }
+    pipeline_.set_sinks(sinks);
+
     run.worker = thread([this, &run] {
         try {
             pipeline_.run(*run.source, run.stop, run.recording ? &*run.recording : nullptr);
