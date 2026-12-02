@@ -1,4 +1,5 @@
-# ggml is built without ThreadSanitizer, so TSan can't see the atomics its thread pool syncs with,
-# yet it still intercepts the memcpy calls ggml's worker threads make. Ignore calls from ggml only.
-called_from_lib:libggml-cpu.so
-called_from_lib:libggml-cpu.dylib
+# ggml is built without ThreadSanitizer, so TSan can't see the atomics its thread pool syncs with
+# and reports races on the buffers ggml's worker threads share. Skip races that run through ggml's
+# CPU backend; everything in ClassCaption's own code is still checked.
+race:libggml-cpu.so
+race:libggml-cpu.dylib
