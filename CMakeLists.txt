@@ -43,6 +43,7 @@ else()
 endif()
 
 add_library(classcaption_core
+    src/biquad.cpp
     src/caption_log.cpp
     src/config.cpp
     src/event_log_sink.cpp
@@ -107,6 +108,7 @@ endif()
 enable_testing()
 add_executable(classcaption_tests
     tests/main.cpp
+    tests/biquad_test.cpp
     tests/caption_log_test.cpp
     tests/config_test.cpp
     tests/event_log_sink_test.cpp
