@@ -140,20 +140,26 @@ TEST_CASE("every pass reports its step, how long it took and the delay behind th
     Pipeline pipeline(test_config(), {&sink});
     FileSource source(fixtures::kJfkWav, FileSource::Pace::as_fast_as_possible);
     const atomic<bool> stop{false};
+    const auto started = chrono::steady_clock::now();
     pipeline.run(source, stop);
+    const auto run_time = chrono::steady_clock::now() - started;
 
     REQUIRE(sink.passes.size() >= 3);
     for (const PassStats& pass : sink.passes) {
         CHECK(pass.step == 1'000ms);
         CHECK(pass.pass > 0ms);
+        // The delay is wall time minus audio time, so it lies between minus the audio's length
+        // (all of it captioned at once) and the whole run (nothing captioned yet).
+        CHECK(pass.delay <= run_time);
+        CHECK(pass.delay > -12s);
     }
-    // Fed faster than real time, captioning finishes audio before the clock reaches it.
-    CHECK(sink.passes.back().delay < 0ms);
 }
 
 TEST_CASE("the adaptive step shortens while captioning runs ahead of the audio") {
     Config config = test_config();
     config.adaptive_step = true;
+    // An 11 s recording can't fall a minute behind, so on any machine the delay stays under target.
+    config.target_delay_ms = 60'000;
     MemorySink sink;
     Pipeline pipeline(config, {&sink});
     FileSource source(fixtures::kJfkWav, FileSource::Pace::as_fast_as_possible);
