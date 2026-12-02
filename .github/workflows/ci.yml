@@ -31,3 +31,29 @@ jobs:
             -DCLASSCAPTION_TSAN=ON
           cmake --build build-tsan --target classcaption_tests --parallel
           ctest --test-dir build-tsan --output-on-failure
+
+  # The same tests on ARM64 Linux with gcc, the platform the Buildroot image runs on. Formatting
+  # and clang-tidy stay on the macOS job, because check.sh uses Homebrew's LLVM.
+  linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/cache@v6
+        with:
+          path: models
+          key: models-${{ hashFiles('scripts/fetch_models.sh') }}
+      - run: scripts/fetch_models.sh
+      - run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCLASSCAPTION_WINDOW=OFF \
+            -DCLASSCAPTION_COREML=OFF
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure
+      # Newer kernels randomize more address bits than ThreadSanitizer's memory layout allows.
+      - run: sudo sysctl vm.mmap_rnd_bits=28
+      - run: |
+          cmake -S . -B build-tsan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCLASSCAPTION_WINDOW=OFF \
+            -DCLASSCAPTION_COREML=OFF -DCLASSCAPTION_TSAN=ON
+          cmake --build build-tsan --target classcaption_tests --parallel
+          ctest --test-dir build-tsan --output-on-failure
