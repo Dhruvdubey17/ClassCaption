@@ -105,6 +105,7 @@ TEST_CASE("the example config file matches the defaults") {
     CHECK(parsed.target_delay_ms == defaults.target_delay_ms);
     CHECK(parsed.kp == doctest::Approx(defaults.kp));
     CHECK(parsed.ki == doctest::Approx(defaults.ki));
+    CHECK(parsed.control_socket == defaults.control_socket);
     CHECK(parsed.output_dir == defaults.output_dir);
     CHECK(parsed.save_audio == defaults.save_audio);
     CHECK(parsed.show_window == defaults.show_window);

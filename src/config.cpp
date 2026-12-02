@@ -128,6 +128,8 @@ void apply_setting(Config& config, string_view key, string_view value) {
         config.event_log = value;
     } else if (key == "frames_dir") {
         config.frames_dir = value;
+    } else if (key == "control_socket") {
+        config.control_socket = value;
     } else {
         throw ConfigError(format("unknown setting '{}'", key));
     }

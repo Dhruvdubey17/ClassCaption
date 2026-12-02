@@ -48,6 +48,8 @@ struct Config {
     // When set, the window saves a frame every 200 ms into this folder and closes itself once the
     // audio has ended. Used to make the README screenshot and demo.
     std::filesystem::path frames_dir;
+    // Where `classcaption serve` listens for JSON-RPC commands.
+    std::filesystem::path control_socket = "classcaption.sock";
 };
 
 // The settings a running session can change between passes, through the control socket.
