@@ -15,6 +15,7 @@
     uv run scripts/bench.py latency     speech-to-caption delay, played in real time
     uv run scripts/bench.py speed       live captioning seconds per audio minute, per backend
     uv run scripts/bench.py power LOG   energy per audio minute from a powermetrics log
+    uv run scripts/bench.py hum NOISE   false speech segments and WER on fan noise, filter off/on
     uv run scripts/bench.py table       render bench/results/tables.md
     uv run scripts/bench.py selftest    check the parsing and math in this file
 
@@ -291,6 +292,56 @@ def latency() -> None:
     })
 
 
+# ----------------------------------------------------------------------------------- hum
+
+HUM_TALK = "RobertGupta"
+HUM_CUTOFFS_HZ = (0, 100)
+
+
+def speech_segments(tsv: str) -> int:
+    """Utterances the voice detector opened. The pipeline logs one pause at the end of each."""
+    return sum(1 for line in tsv.splitlines()[1:] if line.split("\t")[1] == "pause")
+
+
+def mixed_under(talk: Path, noise: Path, out: Path) -> Path:
+    """The talk with the noise looped underneath it, at the level it was recorded."""
+    import numpy
+    import soundfile
+
+    speech, _ = soundfile.read(str(talk), dtype="float32")
+    hum_audio, _ = soundfile.read(str(noise), dtype="float32")
+    looped = numpy.resize(hum_audio, speech.shape)
+    soundfile.write(str(out), numpy.clip(speech + looped, -1.0, 1.0), SAMPLE_RATE, subtype="PCM_16")
+    return out
+
+
+def hum(noise: Path) -> None:
+    """`noise` is a 16 kHz mono WAV of fan or room noise with no speech in it."""
+    build_release()
+    talk = talk_wav(HUM_TALK)
+    reference = (TALKS_DIR / f"{HUM_TALK}.txt").read_text()
+    out_dir = fresh_dir(RUNS_DIR / "hum")
+    mixed = mixed_under(talk, noise, out_dir / "mixed.wav")
+    runs = []
+    for cutoff in HUM_CUTOFFS_HZ:
+        settings = ("--realtime_input", "false", "--backend", "coreml", "--highpass_hz", str(cutoff))
+        events = out_dir / f"noise-{cutoff}hz.tsv"
+        caption_live(noise, fresh_dir(out_dir / f"noise-{cutoff}hz"), *settings, "--event_log", events)
+        captions = caption_live(mixed, fresh_dir(out_dir / f"mixed-{cutoff}hz"), *settings)
+        errors, words = word_errors(reference, vtt_text(captions.read_text()))
+        runs.append({"highpass_hz": cutoff, "noise_speech_segments": speech_segments(events.read_text()),
+                     "mixed_wer": round(errors / words, 4)})
+    write_result("hum", {
+        "noise": noise.name,
+        "noise_minutes": round(audio_minutes(noise), 2),
+        "talk": HUM_TALK,
+        "method": "speech segments the voice detector opened on noise alone, and word error rate "
+                  "of live captions with the noise looped under the talk",
+        "live": {"model": LIVE_MODEL.name, "backend": "coreml", "step_ms": 1000},
+        "runs": runs,
+    })
+
+
 # --------------------------------------------------------------------------------- speed
 
 
@@ -456,6 +507,11 @@ def selftest() -> None:
                          "2500\tfinal\t3000\t3300\tnot\n")
     assert caption_delays(events) == [(490, 1490), (-800, -800)], caption_delays(events)
 
+    assert speech_segments("wall_ms\tkind\tstart_ms\tend_ms\ttext\n"
+                           "900\tdraft\t0\t400\thum\n"
+                           "1900\tpause\t\t\t\n"
+                           "5000\tpause\t\t\t\n") == 2
+
     assert percentile([1, 2, 3, 4, 5], 0.5) == 3
     assert percentile([10, 20], 0.95) == 19.5
 
@@ -472,6 +528,8 @@ def main() -> None:
                 "table": table, "selftest": selftest}
     if len(sys.argv) == 3 and sys.argv[1] == "power":
         power(Path(sys.argv[2]))
+    elif len(sys.argv) == 3 and sys.argv[1] == "hum":
+        hum(Path(sys.argv[2]))
     elif len(sys.argv) == 2 and sys.argv[1] in commands:
         commands[sys.argv[1]]()
     else:
