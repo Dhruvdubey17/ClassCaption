@@ -32,7 +32,7 @@ size_t ms_to_samples(int ms) {
 } // namespace
 
 Pipeline::Pipeline(Config config, vector<CaptionSink*> sinks)
-    : config_(std::move(config)), vad_(config_), transcriber_(config_, config_.live_model),
+    : config_(std::move(config)), highpass_(config_.highpass_hz, kSampleRate), vad_(config_), transcriber_(config_, config_.live_model),
       gate_(config_.vad_threshold, kPauseFrames), sinks_(std::move(sinks)) {}
 
 void Pipeline::run(AudioSource& source, const atomic<bool>& stop, WavWriter* recording) {
@@ -50,10 +50,12 @@ void Pipeline::run(AudioSource& source, const atomic<bool>& stop, WavWriter* rec
             this_thread::sleep_for(10ms);
             continue;
         }
-        const span<const float> audio = span(chunk).first(count);
+        const span<float> audio = span(chunk).first(count);
         if (recording != nullptr) {
             recording->append(audio);
         }
+        // After the recording, so the saved audio stays exactly what the microphone heard.
+        highpass_.process(audio);
 
         unscored_.insert(unscored_.end(), audio.begin(), audio.end());
         for (const float probability : vad_.process(audio)) {

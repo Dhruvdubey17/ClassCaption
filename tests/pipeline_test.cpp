@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <doctest.h>
 #include <string>
 #include <thread>
@@ -105,4 +106,29 @@ TEST_CASE("setting stop ends a live run promptly") {
     pipeline.run(source, stop);
     stopper.join();
     CHECK(chrono::steady_clock::now() - started < 5s);
+}
+
+TEST_CASE("the high-pass filter cleans what is captioned but not what is recorded") {
+    const auto path = fixtures::temp_path("pipeline_highpass_recording.wav");
+    Config config = test_config();
+    config.highpass_hz = 100;
+    MemorySink sink;
+    Pipeline pipeline(config, {&sink});
+    FileSource source(fixtures::kJfkWav, FileSource::Pace::as_fast_as_possible);
+    const atomic<bool> stop{false};
+    {
+        WavWriter recording(path);
+        pipeline.run(source, stop, &recording);
+    }
+    CHECK(count_of(sink.normalized_text(), "ask not what your country can do for you") == 1);
+
+    const vector<float> recorded = read_wav(path);
+    const vector<float> original = read_wav(fixtures::kJfkWav);
+    REQUIRE(recorded.size() == original.size());
+    float largest_change = 0.0F;
+    for (size_t i = 0; i < recorded.size(); ++i) {
+        largest_change = max(largest_change, abs(recorded[i] - original[i]));
+    }
+    // Writing 16-bit audio back rounds each sample by at most a step or two, never more.
+    CHECK(largest_change < 1e-4F);
 }

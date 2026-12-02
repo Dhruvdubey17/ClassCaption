@@ -1,6 +1,7 @@
 #pragma once
 
 #include "classcaption/audio_source.h"
+#include "classcaption/biquad.h"
 #include "classcaption/caption_sink.h"
 #include "classcaption/config.h"
 #include "classcaption/speech_gate.h"
@@ -34,6 +35,7 @@ class Pipeline {
     [[nodiscard]] std::vector<Word> in_lecture_time(std::vector<Word> words) const;
 
     Config config_;
+    HighPassBiquad highpass_;
     Vad vad_;
     Transcriber transcriber_;
     SpeechGate gate_;
