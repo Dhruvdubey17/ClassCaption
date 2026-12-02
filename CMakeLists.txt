@@ -50,6 +50,7 @@ add_library(classcaption_core
     src/file_source.cpp
     src/finalize.cpp
     src/mic_source.cpp
+    src/pi_controller.cpp
     src/pipeline.cpp
     src/ppm.cpp
     src/ring_buffer.cpp
@@ -115,6 +116,7 @@ add_executable(classcaption_tests
     tests/file_source_test.cpp
     tests/finalize_test.cpp
     tests/mic_source_test.cpp
+    tests/pi_controller_test.cpp
     tests/pipeline_test.cpp
     tests/ppm_test.cpp
     tests/ring_buffer_test.cpp
