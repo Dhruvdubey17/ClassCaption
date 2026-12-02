@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClassCaption status</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --background: #f7f7f5;
+    --text: #1b1b1b;
+    --muted: #5f5f5f;
+    --line: #d9d9d4;
+    --accent: #0a5bc4;
+    --error: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --background: #151515;
+      --text: #ececec;
+      --muted: #a3a3a3;
+      --line: #333;
+      --accent: #7cb1ff;
+      --error: #ff8a80;
+    }
+  }
+  body {
+    margin: 0 auto;
+    max-width: 46rem;
+    padding: 2rem 1rem;
+    background: var(--background);
+    color: var(--text);
+    font: 16px/1.5 system-ui, sans-serif;
+  }
+  h1 { font-size: 1.4rem; margin: 0 0 0.25rem; }
+  #state { color: var(--muted); margin: 0 0 1.5rem; }
+  form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
+  label { flex-basis: 100%; font-size: 0.9rem; color: var(--muted); }
+  input {
+    flex: 1 1 16rem;
+    min-width: 0;
+    padding: 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+  }
+  button {
+    padding: 0.5rem 1.1rem;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    background: var(--accent);
+    color: var(--background);
+    font: inherit;
+    cursor: pointer;
+  }
+  button#stop { background: transparent; color: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  dl { display: flex; gap: 2rem; margin: 1.5rem 0; }
+  dt { font-size: 0.85rem; color: var(--muted); }
+  dd { margin: 0; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+  #caption {
+    min-height: 3em;
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font-size: 1.3rem;
+  }
+  #error { color: var(--error); min-height: 1.5em; }
+</style>
+</head>
+<body>
+<h1>ClassCaption</h1>
+<p id="state">Connecting to the caption engine</p>
+
+<form id="controls">
+  <label for="input">WAV file to caption. Leave it empty for the microphone.</label>
+  <input id="input" type="text" autocomplete="off" spellcheck="false"
+         placeholder="/usr/share/classcaption/lecture.wav">
+  <button type="submit" id="start">Start</button>
+  <button type="button" id="stop">Stop</button>
+</form>
+
+<dl>
+  <div><dt>Delay</dt><dd id="delay">0 ms</dd></div>
+  <div><dt>Step</dt><dd id="step">0 ms</dd></div>
+  <div><dt>Final words</dt><dd id="words">0</dd></div>
+</dl>
+
+<p id="caption" aria-live="polite"></p>
+<p id="error" role="alert"></p>
+
+<script>
+  const element = (id) => document.getElementById(id);
+  let nextId = 0;
+
+  // One JSON-RPC call through the bridge. Throws with the server's message on any error.
+  async function call(method, params = {}) {
+    const response = await fetch("/rpc", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: ++nextId, method, params }),
+    });
+    if (!response.ok) {
+      throw new Error(await response.text());
+    }
+    const reply = await response.json();
+    if (reply.error) {
+      throw new Error(reply.error.message);
+    }
+    return reply.result;
+  }
+
+  function show(status) {
+    element("state").textContent = status.running ? "Captioning" : "Idle";
+    element("delay").textContent = `${status.delay_ms} ms`;
+    element("step").textContent = `${status.step_ms} ms`;
+    element("words").textContent = status.words;
+    element("caption").textContent = status.caption;
+    element("start").disabled = status.running;
+    element("stop").disabled = !status.running;
+  }
+
+  async function run(action) {
+    try {
+      show(await action());
+      element("error").textContent = "";
+    } catch (error) {
+      element("error").textContent = error.message;
+    }
+  }
+
+  element("controls").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = element("input").value.trim();
+    run(() => call("session.start", input ? { input } : {}));
+  });
+  element("stop").addEventListener("click", () => run(() => call("session.stop")));
+
+  run(() => call("status"));
+  setInterval(() => run(() => call("status")), 1000);
+</script>
+</body>
+</html>
