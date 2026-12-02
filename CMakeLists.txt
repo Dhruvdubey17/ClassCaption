@@ -55,6 +55,7 @@ add_library(classcaption_core
     src/biquad.cpp
     src/caption_log.cpp
     src/config.cpp
+    src/control_server.cpp
     src/event_log_sink.cpp
     src/file_source.cpp
     src/finalize.cpp
@@ -64,6 +65,7 @@ add_library(classcaption_core
     src/ppm.cpp
     src/ring_buffer.cpp
     src/rpc.cpp
+    src/session.cpp
     src/session_files.cpp
     src/speech_gate.cpp
     src/stabilizer.cpp
@@ -122,6 +124,7 @@ add_executable(classcaption_tests
     tests/biquad_test.cpp
     tests/caption_log_test.cpp
     tests/config_test.cpp
+    tests/control_server_test.cpp
     tests/event_log_sink_test.cpp
     tests/file_source_test.cpp
     tests/finalize_test.cpp

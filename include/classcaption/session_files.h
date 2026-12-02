@@ -16,6 +16,9 @@ struct SessionFiles {
 // minute already exists, so no earlier lecture is ever overwritten.
 SessionFiles session_files(const std::filesystem::path& dir, const std::tm& local_start);
 
+// The current local time, to name a session that starts now.
+std::tm local_now();
+
 std::filesystem::path final_captions_for(const std::filesystem::path& audio);
 
 } // namespace classcaption

@@ -21,6 +21,13 @@ bool any_exists(const SessionFiles& files) {
 
 } // namespace
 
+tm local_now() {
+    const time_t now = time(nullptr);
+    tm local{};
+    localtime_r(&now, &local);
+    return local;
+}
+
 SessionFiles session_files(const filesystem::path& dir, const tm& local_start) {
     const string stem = format("lecture-{:04}-{:02}-{:02}-{:02}{:02}", local_start.tm_year + 1900,
                                local_start.tm_mon + 1, local_start.tm_mday, local_start.tm_hour,

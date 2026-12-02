@@ -1,10 +1,10 @@
 #include "classcaption/caption_log.h"
 #include "classcaption/config.h"
+#include "classcaption/control_server.h"
 #include "classcaption/event_log_sink.h"
-#include "classcaption/file_source.h"
 #include "classcaption/finalize.h"
-#include "classcaption/mic_source.h"
 #include "classcaption/pipeline.h"
+#include "classcaption/session.h"
 #include "classcaption/session_files.h"
 #include "classcaption/vtt_sink.h"
 #ifdef CLASSCAPTION_WINDOW
@@ -67,22 +67,6 @@ Config load_config(span<const string> args) {
         config = parse_config(read_text_file(kDefaultConfigFile));
     }
     return apply_args(config, rest);
-}
-
-tm local_now() {
-    const time_t now = time(nullptr);
-    tm local{};
-    localtime_r(&now, &local);
-    return local;
-}
-
-unique_ptr<AudioSource> open_source(const Config& config) {
-    if (config.input.empty()) {
-        return make_unique<MicSource>();
-    }
-    return make_unique<FileSource>(config.input, config.realtime_input
-                                                     ? FileSource::Pace::real_time
-                                                     : FileSource::Pace::as_fast_as_possible);
 }
 
 #ifdef CLASSCAPTION_WINDOW
@@ -175,8 +159,22 @@ int finalize(const Config& config, const filesystem::path& recording) {
     return 0;
 }
 
+// Takes start, stop and settings commands as JSON-RPC on config.control_socket until Ctrl+C.
+int serve(const Config& config) {
+    LiveSession session(config);
+    ControlServer server(config.control_socket, control_methods(session));
+    cerr << "Listening for commands on " << config.control_socket.string()
+         << ". Press Ctrl+C to stop.\n";
+    signal(SIGINT, [](int /*signal*/) { stop_requested = true; });
+    signal(SIGTERM, [](int /*signal*/) { stop_requested = true; });
+    server.serve(stop_requested);
+    session.stop();
+    return 0;
+}
+
 constexpr string_view kUsage = "usage: classcaption [--setting value ...]\n"
-                               "       classcaption finalize <recording.wav> [--setting value ...]";
+                               "       classcaption finalize <recording.wav> [--setting value ...]\n"
+                               "       classcaption serve [--setting value ...]";
 
 } // namespace
 
@@ -192,6 +190,9 @@ int main(int argc, char** argv) {
                 throw ConfigError(string(kUsage));
             }
             return finalize(load_config(span(args).subspan(2)), args[1]);
+        }
+        if (!args.empty() && args[0] == "serve") {
+            return serve(load_config(span(args).subspan(1)));
         }
         return caption(without_missing_window(load_config(args)));
     } catch (const exception& error) {
