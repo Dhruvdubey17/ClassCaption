@@ -1,0 +1,51 @@
+#!/bin/sh
+# When the kernel command line has classcaption.smoketest, captions a test file, asks for status
+# over the control socket, prints the verdict and powers off. scripts/run_qemu.sh smoke boots the
+# image that way. Otherwise this does nothing.
+
+share=/usr/share/classcaption
+config="$share/config.ini"
+log=/tmp/classcaption.log
+
+caption_test_file() {
+    echo "smoke test: captioning jfk.wav"
+    classcaption --config "$config" --input "$share/jfk.wav" --realtime_input false \
+        > /tmp/captions.txt 2> "$log"
+    cat /tmp/captions.txt
+    grep -qi "ask not what your country" /tmp/captions.txt
+}
+
+status_over_socket() {
+    echo "smoke test: status over the control socket"
+    classcaption serve --config "$config" 2>> "$log" &
+    serve=$!
+    tries=0
+    while [ ! -S /run/classcaption.sock ] && [ "$tries" -lt 120 ]; do
+        sleep 1
+        tries=$((tries + 1))
+    done
+    reply=$(python3 - <<PYTHON
+import sys
+sys.path.insert(0, "$share/tools")
+from status_bridge import call
+print(call("/run/classcaption.sock", b'{"jsonrpc":"2.0","id":1,"method":"status"}').decode())
+PYTHON
+)
+    kill "$serve"
+    wait "$serve"
+    echo "$reply"
+    echo "$reply" | grep -q '"running":false'
+}
+
+case "$1" in
+start)
+    grep -q classcaption.smoketest /proc/cmdline || exit 0
+    if caption_test_file && status_over_socket; then
+        echo "SMOKE TEST PASSED"
+    else
+        echo "SMOKE TEST FAILED"
+        cat "$log"
+    fi
+    poweroff
+    ;;
+esac
