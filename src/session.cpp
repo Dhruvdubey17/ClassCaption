@@ -101,7 +101,8 @@ void LiveSession::stop() {
 }
 
 LiveSession::Status LiveSession::status() const {
-    Status status{.step_ms = config_.step_ms};
+    Status status;
+    status.step_ms = config_.step_ms;
     if (!run_) {
         return status;
     }
@@ -133,8 +134,10 @@ constexpr array<string_view, 4> kLiveSettingNames = {"vad_threshold", "highpass_
                                                      "adaptive_step", "target_delay_ms"};
 
 json to_json(const LiveSession::Status& status) {
-    return {{"running", status.running}, {"step_ms", status.step_ms},
-            {"delay_ms", status.delay_ms}, {"words", status.words},
+    return {{"running", status.running},
+            {"step_ms", status.step_ms},
+            {"delay_ms", status.delay_ms},
+            {"words", status.words},
             {"caption", status.caption}};
 }
 
@@ -188,7 +191,8 @@ RpcMethods control_methods(LiveSession& session) {
              return to_json(session.status());
          }},
         {"status", [&session](const json& /*params*/) { return to_json(session.status()); }},
-        {"settings.get", [&session](const json& /*params*/) { return to_json(session.settings()); }},
+        {"settings.get",
+         [&session](const json& /*params*/) { return to_json(session.settings()); }},
         {"settings.set",
          [&session](const json& params) {
              try {

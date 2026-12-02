@@ -67,7 +67,7 @@ class Pipeline {
     std::size_t scored_samples_ = 0;
     std::size_t utterance_start_ = 0;
     std::size_t samples_at_last_pass_ = 0;
-    std::size_t step_samples_ = 0;                // new audio that triggers the next pass
+    std::size_t step_samples_ = 0;                  // new audio that triggers the next pass
     std::chrono::steady_clock::time_point started_; // when the audio began arriving
 
     std::mutex settings_mutex_;

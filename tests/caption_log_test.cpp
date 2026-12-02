@@ -91,6 +91,7 @@ TEST_CASE("the log counts final words and keeps the latest pass timing for the s
     const CaptionLog::Snapshot snapshot = log.snapshot();
     CHECK(snapshot.final_words == 3);
     REQUIRE(snapshot.last_pass.has_value());
-    CHECK(snapshot.last_pass->step == 1'200ms);
-    CHECK(snapshot.last_pass->delay == 950ms);
+    const PassStats last = snapshot.last_pass.value_or(PassStats{});
+    CHECK(last.step == 1'200ms);
+    CHECK(last.delay == 950ms);
 }

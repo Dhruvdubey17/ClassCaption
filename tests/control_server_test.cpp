@@ -53,7 +53,8 @@ class Client {
 
     [[nodiscard]] json send_line(const string& line) const {
         const string request = line + '\n';
-        REQUIRE(send(fd_, request.data(), request.size(), 0) == static_cast<ssize_t>(request.size()));
+        REQUIRE(send(fd_, request.data(), request.size(), 0) ==
+                static_cast<ssize_t>(request.size()));
         string reply;
         array<char, 1> byte{};
         while (recv(fd_, byte.data(), 1, 0) == 1 && byte[0] != '\n') {
@@ -99,9 +100,8 @@ TEST_CASE("the control socket starts, reports on and stops a live session") {
 
             const json bad = client.call("settings.set", {{"highpass_hz", 9000}});
             CHECK(bad.at("error").at("code") == kRpcInvalidParams);
-            CHECK(client.call("settings.set", {{"live_model", "x.bin"}})
-                      .at("error")
-                      .at("code") == kRpcInvalidParams);
+            CHECK(client.call("settings.set", {{"live_model", "x.bin"}}).at("error").at("code") ==
+                  kRpcInvalidParams);
 
             const json started =
                 client.call("session.start", {{"input", fixtures::kJfkWav.string()}});

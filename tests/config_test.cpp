@@ -61,11 +61,9 @@ TEST_CASE("the high-pass filter is off by default and takes a cutoff below 8 kHz
     CHECK(Config{}.highpass_hz == 0);
     CHECK(parse_config("highpass_hz = 100").highpass_hz == 100);
     CHECK_THROWS_WITH_AS(parse_config("highpass_hz = -5"),
-                         "line 1: highpass_hz must be 0 (off) or a cutoff below 8000",
-                         ConfigError);
+                         "line 1: highpass_hz must be 0 (off) or a cutoff below 8000", ConfigError);
     CHECK_THROWS_WITH_AS(parse_config("highpass_hz = 8000"),
-                         "line 1: highpass_hz must be 0 (off) or a cutoff below 8000",
-                         ConfigError);
+                         "line 1: highpass_hz must be 0 (off) or a cutoff below 8000", ConfigError);
 }
 
 TEST_CASE("the adaptive step is off by default and its controller is tunable") {
@@ -81,8 +79,7 @@ TEST_CASE("the adaptive step is off by default and its controller is tunable") {
     CHECK(config.target_delay_ms == 3000);
     CHECK(config.kp == doctest::Approx(0.4));
     CHECK(config.ki == doctest::Approx(0.05));
-    CHECK_THROWS_WITH_AS(parse_config("kp = 2"), "line 1: kp must be between 0 and 1",
-                         ConfigError);
+    CHECK_THROWS_WITH_AS(parse_config("kp = 2"), "line 1: kp must be between 0 and 1", ConfigError);
 }
 
 TEST_CASE("the example config file matches the defaults") {

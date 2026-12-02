@@ -11,7 +11,7 @@ using namespace classcaption;
 namespace {
 
 constexpr double kTargetDelayMs = 2500.0;
-const PiController::Settings kStepSettings{
+constexpr PiController::Settings kStepSettings{
     .base = 1000.0, .kp = 0.3, .ki = 0.1, .min = 500.0, .max = 3000.0};
 
 // A model of the live pipeline under load. Each pass takes `pass_ms` of compute, and a new pass

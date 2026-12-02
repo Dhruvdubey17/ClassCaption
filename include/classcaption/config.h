@@ -15,7 +15,8 @@ namespace classcaption {
 enum class Backend : std::uint8_t { coreml, metal, cpu };
 
 // Every tunable lives here, so switching model or backend is a config edit, never a code change.
-struct Config {
+// Fields are grouped by meaning, not packed by size: there is one Config per run.
+struct Config { // NOLINT(clang-analyzer-optin.performance.Padding)
     Backend backend = Backend::coreml;
     std::filesystem::path live_model = "models/ggml-large-v3-turbo-q5_0.bin";
     std::filesystem::path final_model = "models/ggml-large-v3-q5_0.bin";

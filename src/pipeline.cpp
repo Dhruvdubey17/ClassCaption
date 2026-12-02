@@ -45,8 +45,8 @@ PiController::Settings step_controller_settings(const Config& config) {
 } // namespace
 
 Pipeline::Pipeline(Config config, vector<CaptionSink*> sinks)
-    : config_(std::move(config)), highpass_(config_.highpass_hz, kSampleRate), vad_(config_), transcriber_(config_, config_.live_model),
-      gate_(config_.vad_threshold, kPauseFrames),
+    : config_(std::move(config)), highpass_(config_.highpass_hz, kSampleRate), vad_(config_),
+      transcriber_(config_, config_.live_model), gate_(config_.vad_threshold, kPauseFrames),
       step_controller_(step_controller_settings(config_)), sinks_(std::move(sinks)) {}
 
 void Pipeline::change_settings(const LiveSettings& settings) {

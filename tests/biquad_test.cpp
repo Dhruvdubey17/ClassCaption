@@ -1,6 +1,5 @@
-#include "classcaption/biquad.h"
-
 #include "classcaption/audio_source.h"
+#include "classcaption/biquad.h"
 
 #include <cmath>
 #include <doctest.h>

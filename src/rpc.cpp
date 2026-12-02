@@ -44,8 +44,8 @@ optional<string> handle_rpc(string_view request, const RpcMethods& methods) {
     }
     if (!is_request(message)) {
         const json id = message.is_object() ? message.value("id", json()) : json();
-        return to_line(error_response(is_valid_id(id) ? id : json(), kRpcInvalidRequest,
-                                      "invalid request"));
+        return to_line(
+            error_response(is_valid_id(id) ? id : json(), kRpcInvalidRequest, "invalid request"));
     }
 
     const json id = message.value("id", json());

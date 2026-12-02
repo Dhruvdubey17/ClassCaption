@@ -29,7 +29,7 @@ RpcMethods test_methods() {
 json reply_to(const string& request) {
     const optional<string> reply = handle_rpc(request, test_methods());
     REQUIRE(reply.has_value());
-    return json::parse(*reply);
+    return json::parse(reply.value_or(""));
 }
 
 int rpc_error_code(const json& reply) {
@@ -39,7 +39,8 @@ int rpc_error_code(const json& reply) {
 } // namespace
 
 TEST_CASE("a call gets its result back under the same id") {
-    const json reply = reply_to(R"({"jsonrpc":"2.0","id":7,"method":"add","params":{"a":2,"b":3}})");
+    const json reply =
+        reply_to(R"({"jsonrpc":"2.0","id":7,"method":"add","params":{"a":2,"b":3}})");
     CHECK(reply == json{{"jsonrpc", "2.0"}, {"id", 7}, {"result", 5}});
 }
 

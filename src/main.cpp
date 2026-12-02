@@ -172,9 +172,10 @@ int serve(const Config& config) {
     return 0;
 }
 
-constexpr string_view kUsage = "usage: classcaption [--setting value ...]\n"
-                               "       classcaption finalize <recording.wav> [--setting value ...]\n"
-                               "       classcaption serve [--setting value ...]";
+constexpr string_view kUsage =
+    "usage: classcaption [--setting value ...]\n"
+    "       classcaption finalize <recording.wav> [--setting value ...]\n"
+    "       classcaption serve [--setting value ...]";
 
 } // namespace
 
