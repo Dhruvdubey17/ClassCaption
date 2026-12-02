@@ -16,6 +16,8 @@
     uv run scripts/bench.py speed       live captioning seconds per audio minute, per backend
     uv run scripts/bench.py power LOG   energy per audio minute from a powermetrics log
     uv run scripts/bench.py hum NOISE   false speech segments and WER on fan noise, filter off/on
+    uv run scripts/bench.py delay EVENTS LOAD_AT_S
+                                        caption delay before and after extra CPU load started
     uv run scripts/bench.py table       render bench/results/tables.md
     uv run scripts/bench.py selftest    check the parsing and math in this file
 
@@ -246,7 +248,7 @@ def read_events(tsv: str) -> list[Event]:
     events = []
     for line in tsv.splitlines()[1:]:
         wall, kind, start, end, text = line.split("\t")
-        if kind != "pause":
+        if kind not in ("pause", "pass"):
             events.append(Event(int(wall), kind, int(start), int(end), text))
     return events
 
@@ -289,6 +291,34 @@ def latency() -> None:
         "words": len(delays),
         "first_shown_ms": {"median": statistics.median(shown), "p95": percentile(shown, 0.95)},
         "final_ms": {"median": statistics.median(final), "p95": percentile(final, 0.95)},
+    })
+
+
+def delay_summary(delays: list[int]) -> dict:
+    return {"words": len(delays), "median_ms": statistics.median(delays),
+            "p95_ms": percentile(delays, 0.95), "stdev_ms": round(statistics.stdev(delays))}
+
+
+def split_delays(events: list[Event], split_ms: int) -> tuple[list[int], list[int]]:
+    """First-shown delay of each final word, split by whether it was final before `split_ms`."""
+    finals = [e for e in events if e.kind == "final"]
+    before, after = [], []
+    for word, (shown, _) in zip(finals, caption_delays(events)):
+        (before if word.wall_ms < split_ms else after).append(shown)
+    return before, after
+
+
+def delay(events_path: Path, load_at_seconds: float) -> None:
+    """`events_path` is an event log from a real-time run where extra CPU load (for example
+    stress-ng) started `load_at_seconds` in. Run it once with adaptive_step off and once on."""
+    before, after = split_delays(read_events(events_path.read_text()), int(load_at_seconds * 1000))
+    write_result(f"delay-{events_path.stem}", {
+        "events": events_path.name,
+        "load_at_seconds": load_at_seconds,
+        "method": "time from the end of each word in the audio to when it reached the screen, "
+                  "the same measure as the latency result",
+        "before_load": delay_summary(before),
+        "after_load": delay_summary(after),
     })
 
 
@@ -503,9 +533,11 @@ def selftest() -> None:
                          "900\tdraft\t0\t400\task\n"
                          "1900\tdraft\t20\t410\tAsk\n"
                          "1900\tfinal\t20\t410\tAsk\n"
+                         "1900\tpass\t\t\tstep_ms=1000 pass_ms=812 delay_ms=950\n"
                          "1900\tpause\t\t\t\n"
                          "2500\tfinal\t3000\t3300\tnot\n")
     assert caption_delays(events) == [(490, 1490), (-800, -800)], caption_delays(events)
+    assert split_delays(events, 2000) == ([490], [-800])
 
     assert speech_segments("wall_ms\tkind\tstart_ms\tend_ms\ttext\n"
                            "900\tdraft\t0\t400\thum\n"
@@ -530,6 +562,8 @@ def main() -> None:
         power(Path(sys.argv[2]))
     elif len(sys.argv) == 3 and sys.argv[1] == "hum":
         hum(Path(sys.argv[2]))
+    elif len(sys.argv) == 4 and sys.argv[1] == "delay":
+        delay(Path(sys.argv[2]), float(sys.argv[3]))
     elif len(sys.argv) == 2 and sys.argv[1] in commands:
         commands[sys.argv[1]]()
     else:
