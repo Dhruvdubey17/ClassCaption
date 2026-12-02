@@ -1,5 +1,7 @@
 #include "classcaption/config.h"
 
+#include "classcaption/audio_source.h"
+
 #include <cerrno>
 #include <charconv>
 #include <cstdlib>
@@ -34,7 +36,7 @@ Backend parse_backend(string_view key, string_view value) {
     throw ConfigError(format("{} must be coreml, metal or cpu", key));
 }
 
-int parse_positive_int(string_view key, string_view value) {
+int parse_whole_number(string_view key, string_view value) {
     int number = 0;
     const char* const first = to_address(value.begin());
     const char* const end = to_address(value.end());
@@ -42,10 +44,25 @@ int parse_positive_int(string_view key, string_view value) {
     if (error != errc{} || stop != end) {
         throw ConfigError(format("{} must be a whole number", key));
     }
+    return number;
+}
+
+int parse_positive_int(string_view key, string_view value) {
+    const int number = parse_whole_number(key, value);
     if (number <= 0) {
         throw ConfigError(format("{} must be above 0", key));
     }
     return number;
+}
+
+// A digital filter can only cut below half the sample rate.
+int parse_cutoff_hz(string_view key, string_view value) {
+    constexpr int kNyquistHz = kSampleRate / 2;
+    const int hz = parse_whole_number(key, value);
+    if (hz < 0 || hz >= kNyquistHz) {
+        throw ConfigError(format("{} must be 0 (off) or a cutoff below {}", key, kNyquistHz));
+    }
+    return hz;
 }
 
 float parse_fraction(string_view key, string_view value) {
@@ -87,6 +104,8 @@ void apply_setting(Config& config, string_view key, string_view value) {
         config.vad_threshold = parse_fraction(key, value);
     } else if (key == "step_ms") {
         config.step_ms = parse_positive_int(key, value);
+    } else if (key == "highpass_hz") {
+        config.highpass_hz = parse_cutoff_hz(key, value);
     } else if (key == "output_dir") {
         config.output_dir = value;
     } else if (key == "save_audio") {

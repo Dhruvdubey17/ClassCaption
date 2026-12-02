@@ -25,6 +25,9 @@ struct Config {
     std::string language = "en";
     float vad_threshold = 0.5F;
     int step_ms = 1000;
+    // Cutoff of the high-pass filter ahead of voice detection, so fan and room hum don't open
+    // speech. Whisper hears the filtered audio too. 0 turns it off.
+    int highpass_hz = 0;
     std::filesystem::path output_dir = "lectures";
     bool save_audio = true;
     bool show_window = true;

@@ -57,6 +57,17 @@ TEST_CASE("mistakes fail with a message that names the problem") {
                          "--backend needs a value", ConfigError);
 }
 
+TEST_CASE("the high-pass filter is off by default and takes a cutoff below 8 kHz") {
+    CHECK(Config{}.highpass_hz == 0);
+    CHECK(parse_config("highpass_hz = 100").highpass_hz == 100);
+    CHECK_THROWS_WITH_AS(parse_config("highpass_hz = -5"),
+                         "line 1: highpass_hz must be 0 (off) or a cutoff below 8000",
+                         ConfigError);
+    CHECK_THROWS_WITH_AS(parse_config("highpass_hz = 8000"),
+                         "line 1: highpass_hz must be 0 (off) or a cutoff below 8000",
+                         ConfigError);
+}
+
 TEST_CASE("the example config file matches the defaults") {
     ifstream file(string(CLASSCAPTION_SOURCE_DIR) + "/config.example.ini");
     REQUIRE(file);
@@ -72,6 +83,7 @@ TEST_CASE("the example config file matches the defaults") {
     CHECK(parsed.language == defaults.language);
     CHECK(parsed.vad_threshold == doctest::Approx(defaults.vad_threshold));
     CHECK(parsed.step_ms == defaults.step_ms);
+    CHECK(parsed.highpass_hz == defaults.highpass_hz);
     CHECK(parsed.output_dir == defaults.output_dir);
     CHECK(parsed.save_audio == defaults.save_audio);
     CHECK(parsed.show_window == defaults.show_window);
