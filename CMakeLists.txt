@@ -31,6 +31,15 @@ if(CLASSCAPTION_TSAN)
     add_link_options(-fsanitize=thread)
 endif()
 
+include(FetchContent)
+# JSON for the control socket. An installed nlohmann_json (Buildroot ships one) wins over the
+# download.
+FetchContent_Declare(json
+    URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+    URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+    SYSTEM FIND_PACKAGE_ARGS 3.11 NAMES nlohmann_json)
+FetchContent_MakeAvailable(json)
+
 add_library(miniaudio STATIC third_party/miniaudio/miniaudio.c)
 target_include_directories(miniaudio SYSTEM PUBLIC third_party/miniaudio)
 target_compile_definitions(miniaudio PUBLIC MA_NO_DECODING MA_NO_ENCODING MA_NO_GENERATION)
@@ -54,6 +63,7 @@ add_library(classcaption_core
     src/pipeline.cpp
     src/ppm.cpp
     src/ring_buffer.cpp
+    src/rpc.cpp
     src/session_files.cpp
     src/speech_gate.cpp
     src/stabilizer.cpp
@@ -63,7 +73,8 @@ add_library(classcaption_core
     src/whisper_transcriber.cpp
     src/whisper_vad.cpp
 )
-target_link_libraries(classcaption_core PRIVATE miniaudio whisper)
+target_link_libraries(classcaption_core PUBLIC nlohmann_json::nlohmann_json
+                                         PRIVATE miniaudio whisper)
 if(CLASSCAPTION_COREML)
     target_compile_definitions(classcaption_core PRIVATE CLASSCAPTION_COREML)
 endif()
@@ -77,7 +88,6 @@ target_compile_options(classcaption PRIVATE ${CLASSCAPTION_WARNINGS})
 install(TARGETS classcaption RUNTIME DESTINATION bin)
 
 if(CLASSCAPTION_WINDOW)
-    include(FetchContent)
     set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
     set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
     set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -120,6 +130,7 @@ add_executable(classcaption_tests
     tests/pipeline_test.cpp
     tests/ppm_test.cpp
     tests/ring_buffer_test.cpp
+    tests/rpc_test.cpp
     tests/session_files_test.cpp
     tests/speech_gate_test.cpp
     tests/stabilizer_test.cpp
