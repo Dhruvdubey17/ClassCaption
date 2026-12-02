@@ -106,6 +106,14 @@ void apply_setting(Config& config, string_view key, string_view value) {
         config.step_ms = parse_positive_int(key, value);
     } else if (key == "highpass_hz") {
         config.highpass_hz = parse_cutoff_hz(key, value);
+    } else if (key == "adaptive_step") {
+        config.adaptive_step = parse_bool(key, value);
+    } else if (key == "target_delay_ms") {
+        config.target_delay_ms = parse_positive_int(key, value);
+    } else if (key == "kp") {
+        config.kp = parse_fraction(key, value);
+    } else if (key == "ki") {
+        config.ki = parse_fraction(key, value);
     } else if (key == "output_dir") {
         config.output_dir = value;
     } else if (key == "save_audio") {

@@ -68,6 +68,23 @@ TEST_CASE("the high-pass filter is off by default and takes a cutoff below 8 kHz
                          ConfigError);
 }
 
+TEST_CASE("the adaptive step is off by default and its controller is tunable") {
+    const Config defaults;
+    CHECK_FALSE(defaults.adaptive_step);
+    const Config config = parse_config(R"(
+        adaptive_step = true
+        target_delay_ms = 3000
+        kp = 0.4
+        ki = 0.05
+    )");
+    CHECK(config.adaptive_step);
+    CHECK(config.target_delay_ms == 3000);
+    CHECK(config.kp == doctest::Approx(0.4));
+    CHECK(config.ki == doctest::Approx(0.05));
+    CHECK_THROWS_WITH_AS(parse_config("kp = 2"), "line 1: kp must be between 0 and 1",
+                         ConfigError);
+}
+
 TEST_CASE("the example config file matches the defaults") {
     ifstream file(string(CLASSCAPTION_SOURCE_DIR) + "/config.example.ini");
     REQUIRE(file);
@@ -84,6 +101,10 @@ TEST_CASE("the example config file matches the defaults") {
     CHECK(parsed.vad_threshold == doctest::Approx(defaults.vad_threshold));
     CHECK(parsed.step_ms == defaults.step_ms);
     CHECK(parsed.highpass_hz == defaults.highpass_hz);
+    CHECK(parsed.adaptive_step == defaults.adaptive_step);
+    CHECK(parsed.target_delay_ms == defaults.target_delay_ms);
+    CHECK(parsed.kp == doctest::Approx(defaults.kp));
+    CHECK(parsed.ki == doctest::Approx(defaults.ki));
     CHECK(parsed.output_dir == defaults.output_dir);
     CHECK(parsed.save_audio == defaults.save_audio);
     CHECK(parsed.show_window == defaults.show_window);

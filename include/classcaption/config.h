@@ -28,6 +28,13 @@ struct Config {
     // Cutoff of the high-pass filter ahead of voice detection, so fan and room hum don't open
     // speech. Whisper hears the filtered audio too. 0 turns it off.
     int highpass_hz = 0;
+    // When on, a PI controller resizes step_ms after every pass to hold the processing delay near
+    // target_delay_ms, so slower hardware takes bigger, rarer passes instead of falling behind.
+    // step_ms is then where it starts.
+    bool adaptive_step = false;
+    int target_delay_ms = 2000;
+    float kp = 0.3F;
+    float ki = 0.1F;
     std::filesystem::path output_dir = "lectures";
     bool save_audio = true;
     bool show_window = true;
