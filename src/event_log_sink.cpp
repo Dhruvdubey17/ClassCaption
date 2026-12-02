@@ -27,19 +27,28 @@ void EventLogSink::on_draft(span<const Word> words) {
 }
 
 void EventLogSink::on_pause() {
-    const auto wall =
-        chrono::duration_cast<chrono::milliseconds>(chrono::steady_clock::now() - start_);
-    file_ << wall.count() << "\tpause\t\t\t\n" << flush;
+    file_ << wall_ms() << "\tpause\t\t\t\n" << flush;
+}
+
+// Pass rows keep the five columns and put their numbers in the text column as key=value.
+void EventLogSink::on_pass(const PassStats& stats) {
+    file_ << wall_ms() << "\tpass\t\t\tstep_ms=" << stats.step.count()
+          << " pass_ms=" << stats.pass.count() << " delay_ms=" << stats.delay.count() << '\n'
+          << flush;
 }
 
 void EventLogSink::log(string_view kind, span<const Word> words) {
-    const auto wall =
-        chrono::duration_cast<chrono::milliseconds>(chrono::steady_clock::now() - start_);
+    const long long wall = wall_ms();
     for (const Word& word : words) {
-        file_ << wall.count() << '\t' << kind << '\t' << word.start.count() << '\t'
-              << word.end.count() << '\t' << word.text << '\n';
+        file_ << wall << '\t' << kind << '\t' << word.start.count() << '\t' << word.end.count()
+              << '\t' << word.text << '\n';
     }
     file_ << flush;
+}
+
+long long EventLogSink::wall_ms() const {
+    return chrono::duration_cast<chrono::milliseconds>(chrono::steady_clock::now() - start_)
+        .count();
 }
 
 } // namespace classcaption

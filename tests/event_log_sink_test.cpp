@@ -45,3 +45,15 @@ TEST_CASE("every draft and final word is logged with when it appeared") {
     CHECK(wall_ms >= 0);
     CHECK(wall_ms < 1'000);
 }
+
+TEST_CASE("every pass is logged with its step, time and delay") {
+    const auto path = fixtures::temp_path("pass_events.tsv");
+    {
+        EventLogSink sink(path);
+        sink.mark_start();
+        sink.on_pass({.step = 1'000ms, .pass = 812ms, .delay = 950ms});
+    }
+    const vector<string> lines = lines_of(path);
+    REQUIRE(lines.size() == 2);
+    CHECK(lines[1].ends_with("\tpass\t\t\tstep_ms=1000 pass_ms=812 delay_ms=950"));
+}

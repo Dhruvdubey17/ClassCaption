@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <iostream>
 #include <thread>
 
@@ -20,6 +21,10 @@ constexpr size_t kPreRollSamples = kVadFrameSamples * 6;
 constexpr int kPauseFrames = 16;
 // Whisper sees at most 30 s at once; cut long unbroken speech before it gets there.
 constexpr size_t kMaxUtteranceSamples = static_cast<size_t>(kSampleRate) * 25;
+// Limits for the adaptive step. A word turns final once two passes agree, so passes further apart
+// than 3 s would leave words in draft too long.
+constexpr int kMinStepMs = 500;
+constexpr int kMaxStepMs = 3000;
 
 chrono::milliseconds samples_to_ms(size_t samples) {
     return chrono::milliseconds(static_cast<int64_t>(samples) * 1000 / kSampleRate);
@@ -29,17 +34,27 @@ size_t ms_to_samples(int ms) {
     return static_cast<size_t>(ms) * kSampleRate / 1000;
 }
 
+PiController::Settings step_controller_settings(const Config& config) {
+    return {.base = static_cast<double>(config.step_ms),
+            .kp = config.kp,
+            .ki = config.ki,
+            .min = kMinStepMs,
+            .max = kMaxStepMs};
+}
+
 } // namespace
 
 Pipeline::Pipeline(Config config, vector<CaptionSink*> sinks)
     : config_(std::move(config)), highpass_(config_.highpass_hz, kSampleRate), vad_(config_), transcriber_(config_, config_.live_model),
-      gate_(config_.vad_threshold, kPauseFrames), sinks_(std::move(sinks)) {}
+      gate_(config_.vad_threshold, kPauseFrames),
+      step_controller_(step_controller_settings(config_)), sinks_(std::move(sinks)) {}
 
 void Pipeline::run(AudioSource& source, const atomic<bool>& stop, WavWriter* recording) {
     RingBuffer ring(kRingSamples);
     source.start(ring);
+    started_ = chrono::steady_clock::now();
+    step_samples_ = ms_to_samples(config_.step_ms);
     vector<float> chunk(static_cast<size_t>(kSampleRate) / 10);
-    const size_t step_samples = ms_to_samples(config_.step_ms);
 
     while (!stop) {
         const size_t count = ring.pop(chunk);
@@ -65,7 +80,7 @@ void Pipeline::run(AudioSource& source, const atomic<bool>& stop, WavWriter* rec
                             unscored_.begin() + static_cast<ptrdiff_t>(kVadFrameSamples));
         }
 
-        if (!utterance_.empty() && utterance_.size() - samples_at_last_pass_ >= step_samples) {
+        if (!utterance_.empty() && utterance_.size() - samples_at_last_pass_ >= step_samples_) {
             transcribe_pass();
         }
     }
@@ -99,6 +114,7 @@ void Pipeline::on_frame(span<const float> frame, bool is_speech) {
 
 void Pipeline::transcribe_pass() {
     samples_at_last_pass_ = utterance_.size();
+    const auto pass_started = chrono::steady_clock::now();
     vector<Word> hypothesis;
     try {
         hypothesis = transcriber_.transcribe(utterance_);
@@ -115,6 +131,26 @@ void Pipeline::transcribe_pass() {
             sink->on_final(finalized);
         }
         sink->on_draft(draft);
+    }
+    finish_pass(pass_started);
+}
+
+void Pipeline::finish_pass(chrono::steady_clock::time_point pass_started) {
+    const auto now = chrono::steady_clock::now();
+    // Under real-time input the audio arrives on the wall clock, so wall time minus the audio
+    // captioned so far is how far captioning trails the speaker.
+    const PassStats stats{
+        .step = samples_to_ms(step_samples_),
+        .pass = chrono::duration_cast<chrono::milliseconds>(now - pass_started),
+        .delay = chrono::duration_cast<chrono::milliseconds>(now - started_) -
+                 samples_to_ms(scored_samples_),
+    };
+    if (config_.adaptive_step) {
+        const auto error = static_cast<double>(stats.delay.count() - config_.target_delay_ms);
+        step_samples_ = ms_to_samples(static_cast<int>(lround(step_controller_.update(error))));
+    }
+    for (CaptionSink* sink : sinks_) {
+        sink->on_pass(stats);
     }
 }
 

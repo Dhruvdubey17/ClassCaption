@@ -20,9 +20,11 @@ class EventLogSink final : public CaptionSink {
     void on_final(std::span<const Word> words) override;
     void on_draft(std::span<const Word> words) override;
     void on_pause() override;
+    void on_pass(const PassStats& stats) override;
 
   private:
     void log(std::string_view kind, std::span<const Word> words);
+    [[nodiscard]] long long wall_ms() const;
 
     std::ofstream file_;
     std::chrono::steady_clock::time_point start_ = std::chrono::steady_clock::now();

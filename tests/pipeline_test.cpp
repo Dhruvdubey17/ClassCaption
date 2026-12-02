@@ -33,6 +33,7 @@ class MemorySink final : public CaptionSink {
     }
     void on_draft(span<const Word> words) override { drafts_seen += words.empty() ? 0 : 1; }
     void on_pause() override { ++pauses; }
+    void on_pass(const PassStats& stats) override { passes.push_back(stats); }
 
     [[nodiscard]] string normalized_text() const {
         string text;
@@ -50,6 +51,7 @@ class MemorySink final : public CaptionSink {
     vector<Word> finals;
     int drafts_seen = 0;
     int pauses = 0;
+    vector<PassStats> passes;
 };
 
 size_t count_of(const string& text, const string& phrase) {
@@ -131,4 +133,37 @@ TEST_CASE("the high-pass filter cleans what is captioned but not what is recorde
     }
     // Writing 16-bit audio back rounds each sample by at most a step or two, never more.
     CHECK(largest_change < 1e-4F);
+}
+
+TEST_CASE("every pass reports its step, how long it took and the delay behind the audio") {
+    MemorySink sink;
+    Pipeline pipeline(test_config(), {&sink});
+    FileSource source(fixtures::kJfkWav, FileSource::Pace::as_fast_as_possible);
+    const atomic<bool> stop{false};
+    pipeline.run(source, stop);
+
+    REQUIRE(sink.passes.size() >= 3);
+    for (const PassStats& pass : sink.passes) {
+        CHECK(pass.step == 1'000ms);
+        CHECK(pass.pass > 0ms);
+    }
+    // Fed faster than real time, captioning finishes audio before the clock reaches it.
+    CHECK(sink.passes.back().delay < 0ms);
+}
+
+TEST_CASE("the adaptive step shortens while captioning runs ahead of the audio") {
+    Config config = test_config();
+    config.adaptive_step = true;
+    MemorySink sink;
+    Pipeline pipeline(config, {&sink});
+    FileSource source(fixtures::kJfkWav, FileSource::Pace::as_fast_as_possible);
+    const atomic<bool> stop{false};
+    pipeline.run(source, stop);
+
+    REQUIRE(sink.passes.size() >= 3);
+    CHECK(sink.passes.front().step == 1'000ms);
+    CHECK(sink.passes.back().step < 1'000ms);
+    for (const PassStats& pass : sink.passes) {
+        CHECK(pass.step >= 500ms);
+    }
 }
