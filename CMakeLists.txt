@@ -135,3 +135,7 @@ target_compile_options(classcaption_tests PRIVATE ${CLASSCAPTION_WARNINGS})
 target_compile_definitions(classcaption_tests PRIVATE CLASSCAPTION_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME classcaption_tests COMMAND classcaption_tests)
 set_tests_properties(classcaption_tests PROPERTIES TIMEOUT 300)
+if(CLASSCAPTION_TSAN)
+    set_tests_properties(classcaption_tests PROPERTIES
+        ENVIRONMENT "TSAN_OPTIONS=suppressions=${CMAKE_SOURCE_DIR}/tests/tsan.supp")
+endif()

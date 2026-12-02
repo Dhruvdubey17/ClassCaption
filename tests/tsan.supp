@@ -1,0 +1,4 @@
+# ggml is built without ThreadSanitizer, so TSan can't see the atomics its thread pool syncs with,
+# yet it still intercepts the memcpy calls ggml's worker threads make. Ignore calls from ggml only.
+called_from_lib:libggml-cpu.so
+called_from_lib:libggml-cpu.dylib
