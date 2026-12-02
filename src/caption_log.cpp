@@ -24,6 +24,7 @@ string joined(span<const Word> words) {
 void CaptionLog::on_final(span<const Word> words) {
     const string text = joined(words);
     const scoped_lock lock(mutex_);
+    final_words_ += static_cast<int>(words.size());
     if (!line_open_) {
         lines_.emplace_back();
         line_open_ = true;
@@ -44,9 +45,14 @@ void CaptionLog::on_pause() {
     line_open_ = false;
 }
 
+void CaptionLog::on_pass(const PassStats& stats) {
+    const scoped_lock lock(mutex_);
+    last_pass_ = stats;
+}
+
 CaptionLog::Snapshot CaptionLog::snapshot() const {
     const scoped_lock lock(mutex_);
-    return {.lines = lines_, .draft = draft_};
+    return {.lines = lines_, .draft = draft_, .final_words = final_words_, .last_pass = last_pass_};
 }
 
 bool keep_following(float scroll_y, float scroll_max) {

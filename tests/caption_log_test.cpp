@@ -76,3 +76,21 @@ TEST_CASE("the view follows new captions only while the reader is at the bottom"
     CHECK_FALSE(keep_following(300.0F, 500.0F));
     CHECK(keep_following(0.0F, 0.0F));
 }
+
+TEST_CASE("the log counts final words and keeps the latest pass timing for the status page") {
+    CaptionLog log;
+    CHECK(log.snapshot().final_words == 0);
+    CHECK_FALSE(log.snapshot().last_pass.has_value());
+
+    log.on_final(words({"Good", "morning."}));
+    log.on_pause();
+    log.on_final(words({"Hello."}));
+    log.on_pass({.step = 1'000ms, .pass = 400ms, .delay = 900ms});
+    log.on_pass({.step = 1'200ms, .pass = 500ms, .delay = 950ms});
+
+    const CaptionLog::Snapshot snapshot = log.snapshot();
+    CHECK(snapshot.final_words == 3);
+    REQUIRE(snapshot.last_pass.has_value());
+    CHECK(snapshot.last_pass->step == 1'200ms);
+    CHECK(snapshot.last_pass->delay == 950ms);
+}
