@@ -50,6 +50,7 @@ Pipeline::Pipeline(Config config, vector<CaptionSink*> sinks)
       step_controller_(step_controller_settings(config_)), sinks_(std::move(sinks)) {}
 
 void Pipeline::run(AudioSource& source, const atomic<bool>& stop, WavWriter* recording) {
+    start_fresh();
     RingBuffer ring(kRingSamples);
     source.start(ring);
     started_ = chrono::steady_clock::now();
@@ -86,6 +87,20 @@ void Pipeline::run(AudioSource& source, const atomic<bool>& stop, WavWriter* rec
     }
     source.stop();
     end_utterance();
+}
+
+void Pipeline::start_fresh() {
+    highpass_ = HighPassBiquad(config_.highpass_hz, kSampleRate);
+    vad_.reset();
+    gate_ = SpeechGate(config_.vad_threshold, kPauseFrames);
+    stabilizer_ = Stabilizer();
+    step_controller_ = PiController(step_controller_settings(config_));
+    unscored_.clear();
+    pre_roll_.clear();
+    utterance_.clear();
+    scored_samples_ = 0;
+    utterance_start_ = 0;
+    samples_at_last_pass_ = 0;
 }
 
 void Pipeline::on_frame(span<const float> frame, bool is_speech) {

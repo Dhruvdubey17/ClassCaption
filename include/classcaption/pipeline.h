@@ -28,10 +28,16 @@ class Pipeline {
     Pipeline(Config config, std::vector<CaptionSink*> sinks);
 
     // Runs on the calling thread until the source has finished and all its audio is captioned, or
-    // until `stop` is set. Every sample is also appended to `recording` when one is given.
+    // until `stop` is set. Every sample is also appended to `recording` when one is given. Each
+    // run is a new session: nothing carries over from the one before.
     void run(AudioSource& source, const std::atomic<bool>& stop, WavWriter* recording = nullptr);
 
+    // Replaces the sinks for the next run. Only call it between runs.
+    void set_sinks(std::vector<CaptionSink*> sinks) { sinks_ = std::move(sinks); }
+
   private:
+    // Clears everything left from an earlier run.
+    void start_fresh();
     void on_frame(std::span<const float> frame, bool is_speech);
     void transcribe_pass();
     // Times the pass that just ran, resizes the step if adaptive, and tells the sinks.

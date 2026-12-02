@@ -167,3 +167,21 @@ TEST_CASE("the adaptive step shortens while captioning runs ahead of the audio")
         CHECK(pass.step >= 500ms);
     }
 }
+
+TEST_CASE("each run starts a fresh session, so a second run captions the same") {
+    MemorySink first;
+    MemorySink second;
+    Pipeline pipeline(test_config(), {&first});
+    const atomic<bool> stop{false};
+    FileSource first_source(fixtures::kJfkWav, FileSource::Pace::as_fast_as_possible);
+    pipeline.run(first_source, stop);
+
+    pipeline.set_sinks({&second});
+    FileSource second_source(fixtures::kJfkWav, FileSource::Pace::as_fast_as_possible);
+    pipeline.run(second_source, stop);
+
+    REQUIRE_FALSE(second.finals.empty());
+    CHECK(second.normalized_text() == first.normalized_text());
+    // Lecture time starts again at zero.
+    CHECK(second.finals.front().start == first.finals.front().start);
+}

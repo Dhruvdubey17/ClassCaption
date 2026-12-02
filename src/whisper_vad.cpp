@@ -61,4 +61,9 @@ vector<float> Vad::process(span<const float> audio) {
     return {probabilities, probabilities + whisper_vad_n_probs(context)};
 }
 
+void Vad::reset() {
+    whisper_vad_reset_state(engine_->context.get());
+    engine_->pending.clear();
+}
+
 } // namespace classcaption

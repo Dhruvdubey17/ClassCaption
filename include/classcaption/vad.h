@@ -33,6 +33,9 @@ class Vad {
     // a partial frame waits for the next call, and the model keeps its memory between calls.
     std::vector<float> process(std::span<const float> audio);
 
+    // Forgets earlier audio, for the start of a new session.
+    void reset();
+
   private:
     struct Engine;
     std::unique_ptr<Engine> engine_;
