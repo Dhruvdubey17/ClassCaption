@@ -3,6 +3,7 @@
 #include "classcaption/wav.h"
 #include "fixtures.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <chrono>

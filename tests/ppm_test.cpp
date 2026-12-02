@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <doctest.h>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
