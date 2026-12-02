@@ -10,7 +10,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-option(CLASSCAPTION_COREML "Run the Whisper encoder on the Neural Engine" ON)
+# The Neural Engine and the window are Mac only, so both default to off on Linux.
+option(CLASSCAPTION_COREML "Run the Whisper encoder on the Neural Engine" ${APPLE})
+option(CLASSCAPTION_WINDOW "Build the floating caption window" ${APPLE})
 option(CLASSCAPTION_TSAN "Build ClassCaption code with ThreadSanitizer" OFF)
 
 set(WHISPER_COREML ${CLASSCAPTION_COREML} CACHE BOOL "" FORCE)
@@ -32,8 +34,13 @@ endif()
 add_library(miniaudio STATIC third_party/miniaudio/miniaudio.c)
 target_include_directories(miniaudio SYSTEM PUBLIC third_party/miniaudio)
 target_compile_definitions(miniaudio PUBLIC MA_NO_DECODING MA_NO_ENCODING MA_NO_GENERATION)
-target_link_libraries(miniaudio PRIVATE "-framework CoreFoundation" "-framework CoreAudio"
-                                        "-framework AudioToolbox")
+if(APPLE)
+    target_link_libraries(miniaudio PRIVATE "-framework CoreFoundation" "-framework CoreAudio"
+                                            "-framework AudioToolbox")
+else()
+    # miniaudio opens ALSA or PulseAudio with dlopen at runtime, so they are not linked here.
+    target_link_libraries(miniaudio PRIVATE ${CMAKE_DL_LIBS} pthread m)
+endif()
 
 add_library(classcaption_core
     src/caption_log.cpp
@@ -61,34 +68,41 @@ endif()
 target_include_directories(classcaption_core PUBLIC include)
 target_compile_options(classcaption_core PRIVATE ${CLASSCAPTION_WARNINGS})
 
-include(FetchContent)
-set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
-set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(glfw GIT_REPOSITORY https://github.com/glfw/glfw.git GIT_TAG 3.5.1
-                     GIT_SHALLOW TRUE SYSTEM)
-FetchContent_Declare(imgui GIT_REPOSITORY https://github.com/ocornut/imgui.git GIT_TAG v1.93.0
-                     GIT_SHALLOW TRUE SYSTEM)
-FetchContent_MakeAvailable(glfw imgui)
-
-add_library(imgui STATIC
-    ${imgui_SOURCE_DIR}/imgui.cpp
-    ${imgui_SOURCE_DIR}/imgui_draw.cpp
-    ${imgui_SOURCE_DIR}/imgui_tables.cpp
-    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
-)
-target_include_directories(imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
-target_link_libraries(imgui PUBLIC glfw "-framework OpenGL")
-# Apple deprecated OpenGL but still ships it; it keeps the window code portable to Windows.
-target_compile_definitions(imgui PUBLIC GL_SILENCE_DEPRECATION)
-
-add_executable(classcaption src/main.cpp src/window/caption_window.cpp)
+add_executable(classcaption src/main.cpp)
 target_include_directories(classcaption PRIVATE src)
-target_link_libraries(classcaption PRIVATE classcaption_core imgui)
+target_link_libraries(classcaption PRIVATE classcaption_core)
 target_compile_options(classcaption PRIVATE ${CLASSCAPTION_WARNINGS})
+install(TARGETS classcaption RUNTIME DESTINATION bin)
+
+if(CLASSCAPTION_WINDOW)
+    include(FetchContent)
+    set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+    set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(glfw GIT_REPOSITORY https://github.com/glfw/glfw.git GIT_TAG 3.5.1
+                         GIT_SHALLOW TRUE SYSTEM)
+    FetchContent_Declare(imgui GIT_REPOSITORY https://github.com/ocornut/imgui.git GIT_TAG v1.93.0
+                         GIT_SHALLOW TRUE SYSTEM)
+    FetchContent_MakeAvailable(glfw imgui)
+
+    add_library(imgui STATIC
+        ${imgui_SOURCE_DIR}/imgui.cpp
+        ${imgui_SOURCE_DIR}/imgui_draw.cpp
+        ${imgui_SOURCE_DIR}/imgui_tables.cpp
+        ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
+    )
+    target_include_directories(imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+    target_link_libraries(imgui PUBLIC glfw "-framework OpenGL")
+    # Apple deprecated OpenGL but still ships it; it keeps the window code portable to Windows.
+    target_compile_definitions(imgui PUBLIC GL_SILENCE_DEPRECATION)
+
+    target_sources(classcaption PRIVATE src/window/caption_window.cpp)
+    target_link_libraries(classcaption PRIVATE imgui)
+    target_compile_definitions(classcaption PRIVATE CLASSCAPTION_WINDOW)
+endif()
 
 enable_testing()
 add_executable(classcaption_tests

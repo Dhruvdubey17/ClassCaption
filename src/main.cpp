@@ -7,7 +7,9 @@
 #include "classcaption/pipeline.h"
 #include "classcaption/session_files.h"
 #include "classcaption/vtt_sink.h"
+#ifdef CLASSCAPTION_WINDOW
 #include "window/caption_window.h"
+#endif
 
 #include <atomic>
 #include <csignal>
@@ -83,6 +85,7 @@ unique_ptr<AudioSource> open_source(const Config& config) {
                                                      : FileSource::Pace::as_fast_as_possible);
 }
 
+#ifdef CLASSCAPTION_WINDOW
 // Runs the pipeline on a worker thread while the window owns the main thread. Closing the window
 // ends the session, and an error on the worker is rethrown here once it has stopped.
 void run_with_window(Pipeline& pipeline, AudioSource& source, WavWriter* recording,
@@ -103,6 +106,30 @@ void run_with_window(Pipeline& pipeline, AudioSource& source, WavWriter* recordi
     if (failure) {
         rethrow_exception(failure);
     }
+}
+#endif
+
+// Builds without the window (CLASSCAPTION_WINDOW off, as on Linux) caption to the terminal only.
+Config without_missing_window(Config config) {
+#ifndef CLASSCAPTION_WINDOW
+    if (config.show_window) {
+        cerr << "classcaption: this build has no caption window, so show_window is ignored.\n";
+        config.show_window = false;
+    }
+#endif
+    return config;
+}
+
+// The two maybe_unused parameters are only read in builds with the window.
+void run_session([[maybe_unused]] const Config& config, Pipeline& pipeline, AudioSource& source,
+                 WavWriter* recording, [[maybe_unused]] const CaptionLog& window_log) {
+#ifdef CLASSCAPTION_WINDOW
+    if (config.show_window) {
+        run_with_window(pipeline, source, recording, window_log, config.frames_dir);
+        return;
+    }
+#endif
+    pipeline.run(source, stop_requested, recording);
 }
 
 int caption(const Config& config) {
@@ -134,11 +161,7 @@ int caption(const Config& config) {
     if (event_log) {
         event_log->mark_start();
     }
-    if (config.show_window) {
-        run_with_window(pipeline, *source, recording_or_null, window_log, config.frames_dir);
-    } else {
-        pipeline.run(*source, stop_requested, recording_or_null);
-    }
+    run_session(config, pipeline, *source, recording_or_null, window_log);
     cerr << "Saved " << files.captions.string() << '\n';
     return 0;
 }
@@ -170,7 +193,7 @@ int main(int argc, char** argv) {
             }
             return finalize(load_config(span(args).subspan(2)), args[1]);
         }
-        return caption(load_config(args));
+        return caption(without_missing_window(load_config(args)));
     } catch (const exception& error) {
         cerr << "classcaption: " << error.what() << '\n';
         return 1;
