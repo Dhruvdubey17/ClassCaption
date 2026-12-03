@@ -38,6 +38,8 @@ Vad::Vad(const Config& config) : engine_(make_unique<Engine>()) {
     if (!engine_->context) {
         throw VadError(format("could not load VAD model {}", config.vad_model.string()));
     }
+    // whisper.cpp allocates the LSTM state without clearing it, and process() never resets it.
+    whisper_vad_reset_state(engine_->context.get());
 }
 
 Vad::~Vad() = default;

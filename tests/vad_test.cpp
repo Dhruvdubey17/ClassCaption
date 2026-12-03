@@ -59,6 +59,26 @@ TEST_CASE("the fixture speech opens the gate early and keeps it open for most of
     CHECK(open_frames > static_cast<ptrdiff_t>(probabilities.size()) / 2);
 }
 
+TEST_CASE("a new VAD starts from a clean state, even in memory an earlier one used") {
+    const Config config = test_config();
+    const vector<float> audio = read_wav(fixtures::kJfkWav);
+    const span<const float> first_second(audio.data(), static_cast<size_t>(kSampleRate));
+    vector<float> clean;
+    {
+        Vad vad(config);
+        vad.reset();
+        clean = vad.process(first_second);
+    }
+    for (int round = 0; round < 3; ++round) {
+        {
+            Vad used(config);
+            used.process(audio); // leaves its LSTM state behind in memory it frees
+        }
+        Vad fresh(config);
+        CHECK(fresh.process(first_second) == clean);
+    }
+}
+
 TEST_CASE("silence never opens the gate") {
     const Config config = test_config();
     Vad vad(config);
