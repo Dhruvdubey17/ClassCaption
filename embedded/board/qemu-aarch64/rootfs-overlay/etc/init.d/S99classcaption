@@ -12,7 +12,9 @@ caption_test_file() {
     classcaption --config "$config" --input "$share/jfk.wav" --realtime_input false \
         > /tmp/captions.txt 2> "$log"
     cat /tmp/captions.txt
-    grep -qi "ask not what your country" /tmp/captions.txt
+    # Captions split a sentence across lines and add punctuation, so match on the bare words.
+    tr '\n' ' ' < /tmp/captions.txt | tr -cd 'A-Za-z ' | tr -s ' ' |
+        grep -qi "ask not what your country"
 }
 
 status_over_socket() {
