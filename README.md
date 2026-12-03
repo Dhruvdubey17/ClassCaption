@@ -111,7 +111,9 @@ Source layout: `include/classcaption/` has one header per stage, `src/` the impl
 
 The same code builds for ARM64 Linux without the window and runs on an emulated board. Buildroot builds the image, and QEMU boots it.
 
-- Board: QEMU `virt`, Cortex-A53, 2 cores, 2 GB, plain emulation (TCG, no hardware acceleration).
+- Board, slow setup: QEMU `virt`, Cortex-A53, 2 cores, 2 GB, plain emulation (TCG, no hardware acceleration), run by `scripts/run_qemu.sh` inside the Buildroot container.
+- Board, fast setup: the same image on QEMU 11.1.4 on the Mac (Apple M3) with hardware acceleration (`-accel hvf -cpu host`), 4 cores, 2 GB. The guest runs on the M3's own cores, not a Cortex-A53. The load test ran on this setup.
+- Neither setup is real ARM board hardware.
 - Buildroot 2026.02.3, defconfig `embedded/configs/classcaption_qemu_aarch64_defconfig`, with `embedded/` as the `BR2_EXTERNAL` tree. Linux 6.18.7, glibc, gcc 14.3.
 - Model: `ggml-tiny.en.bin` on the `cpu` backend. large-v3-turbo is far too heavy for this board. The image's config is `/usr/share/classcaption/config.ini`: high-pass filter at 100 Hz and the step controller on.
 
@@ -125,6 +127,15 @@ uv run scripts/bench.py fetch      # optional: a 5.7-minute talk goes in as lect
 embedded/build.sh <work-dir>       # downloads Buildroot 2026.02.3 and builds into <work-dir>/output
 scripts/run_qemu.sh <work-dir>/output          # boot, log in as root, guest port 8080 forwarded
 scripts/run_qemu.sh <work-dir>/output smoke    # caption jfk.wav, call status, print SMOKE TEST PASSED
+```
+
+The fast setup boots the same `Image` and a copy of `rootfs.ext4` with Homebrew's QEMU on an Apple Silicon Mac:
+
+```
+qemu-system-aarch64 -M virt -accel hvf -cpu host -smp 4 -m 2048 -nographic \
+  -kernel Image -append "rootwait root=/dev/vda console=ttyAMA0" \
+  -drive file=rootfs.ext4,if=none,format=raw,id=hd0 -device virtio-blk-device,drive=hd0 \
+  -netdev user,id=eth0,hostfwd=tcp::8090-:8080 -device virtio-net-device,netdev=eth0
 ```
 
 Buildroot cross-compiles the CMake project with its own aarch64 toolchain. The same toolchain builds it outside Buildroot too:
@@ -157,9 +168,11 @@ The bridge has no authentication, so it listens on 127.0.0.1 unless `--host` say
 
 ### Step controller
 
-With `adaptive_step = true`, a PI controller resizes `step_ms` (the audio between passes) after every pass to hold the processing delay near `target_delay_ms`. That delay is wall time since the start minus the audio captioned so far. It only means something with file input played in real time: the file source waits when the buffer is full, but the microphone drops audio past 30 s, and then the delay reads low. `step_ms` stays between 500 and 3000 ms.
+With `adaptive_step = true`, a PI controller resizes `step_ms` (the audio between passes) after every pass to hold the processing delay near `target_delay_ms`. That delay is wall time since the start minus the audio captioned so far. It only means something with file input played in real time: the file source waits when the buffer is full, but the microphone drops audio past 30 s, and then the delay reads low. `step_ms` stays between 500 and 3000 ms. The defaults are `target_delay_ms = 2000`, `kp = 0.3` and `ki = 0.1`, starting from `step_ms = 1000`.
 
 ### Results on the board
+
+Slow setup (TCG):
 
 | Measurement | Result |
 |---|---|
@@ -167,11 +180,33 @@ With `adaptive_step = true`, a PI controller resizes `step_ms` (the audio betwee
 | Start, status and stop over RPC from the Mac with `curl` | work; stop returns 502 through the bridge (below) |
 | Time per Whisper pass, tiny.en | 149 to 162 s |
 | jfk.wav (11 s), fed as fast as it keeps up | 774 s |
-| Caption delay p50 and p95, controller off and on, before and after `stress-ng` | not measured (below) |
 
-Under TCG the board is about 70 times slower than real time. A pass takes longer than the controller's largest step, so with real-time audio the delay grows for the whole run, controller on or off. The load test needs a faster board setup first.
+Under TCG the board is about 70 times slower than real time. A pass takes longer than the controller's largest step, so with real-time audio the delay grows for the whole run, controller on or off. The load test ran on the fast setup instead.
 
 `session.stop` waits for the pass in progress. At about 150 s a pass, that is longer than the bridge's 60 s socket timeout, so the page gets a 502 even though the session stops.
+
+### Load test on the fast setup
+
+Four runs of `lecture.wav` (RobertGupta, 5.7 min) played in real time with the image's config (tiny.en, 100 Hz filter), changing only `adaptive_step`. In two of them `stress-ng --cpu 4 --cpu-load 25` starts 120 s in and runs to the end. Word delay is the same measure as the Mac's caption delay above: from the end of each word in the audio to when it first reached the screen.
+
+| Controller | Load at 120 s | Word delay p50 / p95, before 120 s | after 120 s |
+|---|---|---|---|
+| off (`step_ms` 1000) | none | 2.01 s / 5.00 s | 1.13 s / 2.39 s |
+| off (`step_ms` 1000) | `stress-ng` | 1.66 s / 7.68 s | 34.31 s / 59.07 s |
+| on | none | 2.33 s / 3.64 s | 2.24 s / 3.53 s |
+| on | `stress-ng` | 2.26 s / 3.54 s | 2.63 s / 4.92 s |
+
+Sources: `bench/results/delay-r1-off-noload.json`, `delay-r2-off-load.json`, `delay-r3-on-noload.json` and `delay-r4-on-load.json`, from `uv run scripts/bench.py delay <events> 120`.
+
+![Word delay and step_ms over time with the controller off and on, stress-ng starting at 120 s](docs/pi_load_test.png)
+
+With the fixed step, the load pushed the median pass from 720 ms to 1229 ms, longer than the 1000 ms step, so the backlog grew for the rest of the run and reached 62 s. With the controller on, `step_ms` went from a median of 753 ms before the load to 1574 ms after it (highest 2905 ms, never at the 3000 ms limit), and the backlog stayed under 4.8 s. Without load, the fixed step also had short spikes: its p95 before 120 s was 5.00 s and 7.68 s in the two runs, against 3.64 s and 3.54 s with the controller.
+
+What this does not show:
+
+- Each case ran once.
+- The load is synthetic. It raised the median pass 1.7 times in the run with the controller off and 1.9 times with it on. In a 90 s calibration run with the fixed step, one full `stress-ng --cpu 1` worker gave a median pass of 4335 ms, against 674 ms without load, which is longer than the 3000 ms limit. The controller was not run at that load.
+- Background macOS processes used up to 79% of one host core at times during the runs, sampled every 10 s.
 
 ### High-pass filter and hum
 
@@ -188,7 +223,6 @@ Source: `bench/results/hum.json`. Silero VAD opened no segments on this hum with
 
 - No real ARM board. Everything ran under QEMU.
 - QEMU has no microphone. The board captions WAV files only.
-- The load test (caption delay with the controller off and on, under `stress-ng`) has not been run.
 
 ## Design decisions
 
