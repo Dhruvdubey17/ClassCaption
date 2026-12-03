@@ -1,0 +1,32 @@
+{
+  "environment": {
+    "chip": "Apple M3",
+    "memory_gb": 8,
+    "macos": "26.1",
+    "classcaption_commit": "ebf2e57",
+    "uncommitted_changes": false,
+    "whisper_cpp": "v1.9.5",
+    "measured_at": "2026-12-02T17:40:40-05:00"
+  },
+  "noise": "synthetic_hum.wav",
+  "noise_minutes": 5.0,
+  "talk": "RobertGupta",
+  "method": "speech segments the voice detector opened on noise alone, and word error rate of live captions with the noise looped under the talk",
+  "live": {
+    "model": "ggml-large-v3-turbo-q5_0.bin",
+    "backend": "coreml",
+    "step_ms": 1000
+  },
+  "runs": [
+    {
+      "highpass_hz": 0,
+      "noise_speech_segments": 0,
+      "mixed_wer": 0.0878
+    },
+    {
+      "highpass_hz": 100,
+      "noise_speech_segments": 0,
+      "mixed_wer": 0.0787
+    }
+  ]
+}
