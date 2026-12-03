@@ -15,7 +15,9 @@
     uv run scripts/bench.py latency     speech-to-caption delay, played in real time
     uv run scripts/bench.py speed       live captioning seconds per audio minute, per backend
     uv run scripts/bench.py power LOG   energy per audio minute from a powermetrics log
-    uv run scripts/bench.py hum NOISE   false speech segments and WER on fan noise, filter off/on
+    uv run scripts/bench.py hum NOISE [NAME]
+                                        false speech segments and WER on fan noise, filter off/on,
+                                        written to bench/results/NAME.json (default hum)
     uv run scripts/bench.py delay EVENTS LOAD_AT_S
                                         caption delay before and after extra CPU load started
     uv run scripts/bench.py table       render bench/results/tables.md
@@ -350,12 +352,12 @@ def mixed_under(talk: Path, noise: Path, out: Path) -> Path:
     return out
 
 
-def hum(noise: Path) -> None:
+def hum(noise: Path, name: str = "hum") -> None:
     """`noise` is a 16 kHz mono WAV of fan or room noise with no speech in it."""
     build_release()
     talk = talk_wav(HUM_TALK)
     reference = (TALKS_DIR / f"{HUM_TALK}.txt").read_text()
-    out_dir = fresh_dir(RUNS_DIR / "hum")
+    out_dir = fresh_dir(RUNS_DIR / name)
     mixed = mixed_under(talk, noise, out_dir / "mixed.wav")
     runs = []
     for cutoff in HUM_CUTOFFS_HZ:
@@ -367,7 +369,7 @@ def hum(noise: Path) -> None:
         runs.append({"highpass_hz": cutoff, "noise_speech_segments": speech_segments(events.read_text()),
                      "noise_final_words": final_words(events.read_text()),
                      "mixed_wer": round(errors / words, 4)})
-    write_result("hum", {
+    write_result(name, {
         "noise": noise.name,
         "noise_minutes": round(audio_minutes(noise), 2),
         "talk": HUM_TALK,
@@ -572,8 +574,8 @@ def main() -> None:
                 "table": table, "selftest": selftest}
     if len(sys.argv) == 3 and sys.argv[1] == "power":
         power(Path(sys.argv[2]))
-    elif len(sys.argv) == 3 and sys.argv[1] == "hum":
-        hum(Path(sys.argv[2]))
+    elif len(sys.argv) in (3, 4) and sys.argv[1] == "hum":
+        hum(Path(sys.argv[2]), *sys.argv[3:])
     elif len(sys.argv) == 4 and sys.argv[1] == "delay":
         delay(Path(sys.argv[2]), float(sys.argv[3]))
     elif len(sys.argv) == 2 and sys.argv[1] in commands:
