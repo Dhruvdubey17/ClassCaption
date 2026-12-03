@@ -117,7 +117,7 @@ The same code builds for ARM64 Linux without the window and runs on an emulated 
 
 ### Build and boot
 
-Buildroot needs Linux. On a Mac, run it in a Debian container with the Buildroot output on a Docker volume, not on the Mac's filesystem. The first build takes an hour or more. The build uses committed code only.
+Buildroot needs Linux. On a Mac, run it in a Debian container and keep the Buildroot output on a Docker volume, since Buildroot wants a case-sensitive filesystem and a bind mount from macOS is slow. The first build takes an hour or more. `build.sh` builds from the committed tree, so commit a change before rebuilding.
 
 ```
 scripts/fetch_models.sh            # tiny.en and the Silero model go into the image
@@ -175,14 +175,14 @@ Under TCG the board is about 70 times slower than real time. A pass takes longer
 
 ### High-pass filter and hum
 
-Measured on the Mac (M3, large-v3-turbo on coreml), not on the board. No fan recording was used: the noise is synthetic, a 60 Hz tone with harmonics at 120, 180 and 240 Hz plus white noise, 5 minutes at 16 kHz. The talk is RobertGupta from TED-LIUM, with the noise looped under it.
+This ran on the Mac (M3, large-v3-turbo on coreml), not on the board. The noise is synthetic: a 60 Hz tone with harmonics at 120, 180 and 240 Hz, plus white noise, 5 minutes at 16 kHz. For WER it is looped under the RobertGupta talk from TED-LIUM.
 
 | `highpass_hz` | Speech segments the VAD opened on 5 min of hum | WER, hum under the talk |
 |---|---|---|
 | 0 (off) | 0 | 8.78% |
 | 100 | 0 | 7.87% |
 
-Source: `bench/results/hum.json`. Silero VAD opened no segments on this hum with or without the filter, so this run shows no false triggers for the filter to remove. A recording of a real fan is still to do.
+Source: `bench/results/hum.json`. Silero VAD opened no segments on this hum with or without the filter, so there were no false triggers for the filter to remove. A real fan recording is still to do.
 
 ### Not done
 
