@@ -333,6 +333,11 @@ def speech_segments(tsv: str) -> int:
     return sum(1 for line in tsv.splitlines()[1:] if line.split("\t")[1] == "pause")
 
 
+def final_words(tsv: str) -> int:
+    """Caption words written. A segment is only a false caption once Whisper writes words for it."""
+    return sum(1 for line in tsv.splitlines()[1:] if line.split("\t")[1] == "final")
+
+
 def mixed_under(talk: Path, noise: Path, out: Path) -> Path:
     """The talk with the noise looped underneath it, at the level it was recorded."""
     import numpy
@@ -360,13 +365,14 @@ def hum(noise: Path) -> None:
         captions = caption_live(mixed, fresh_dir(out_dir / f"mixed-{cutoff}hz"), *settings)
         errors, words = word_errors(reference, vtt_text(captions.read_text()))
         runs.append({"highpass_hz": cutoff, "noise_speech_segments": speech_segments(events.read_text()),
+                     "noise_final_words": final_words(events.read_text()),
                      "mixed_wer": round(errors / words, 4)})
     write_result("hum", {
         "noise": noise.name,
         "noise_minutes": round(audio_minutes(noise), 2),
         "talk": HUM_TALK,
-        "method": "speech segments the voice detector opened on noise alone, and word error rate "
-                  "of live captions with the noise looped under the talk",
+        "method": "speech segments the voice detector opened and caption words written on noise "
+                  "alone, and word error rate of live captions with the noise looped under the talk",
         "live": {"model": LIVE_MODEL.name, "backend": "coreml", "step_ms": 1000},
         "runs": runs,
     })
@@ -543,6 +549,12 @@ def selftest() -> None:
                            "900\tdraft\t0\t400\thum\n"
                            "1900\tpause\t\t\t\n"
                            "5000\tpause\t\t\t\n") == 2
+    assert final_words("wall_ms\tkind\tstart_ms\tend_ms\ttext\n"
+                       "900\tdraft\t0\t400\tThank\n"
+                       "1900\tfinal\t0\t400\tThank\n"
+                       "1900\tfinal\t400\t700\tyou.\n"
+                       "1900\tpass\t\t\tstep_ms=1000 pass_ms=812 delay_ms=950\n"
+                       "1900\tpause\t\t\t\n") == 2
 
     assert percentile([1, 2, 3, 4, 5], 0.5) == 3
     assert percentile([10, 20], 0.95) == 19.5
