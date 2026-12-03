@@ -1,0 +1,26 @@
+{
+  "environment": {
+    "chip": "Apple M3",
+    "memory_gb": 8,
+    "macos": "26.1",
+    "classcaption_commit": "58d5b2b",
+    "uncommitted_changes": true,
+    "whisper_cpp": "v1.9.5",
+    "measured_at": "2026-12-03T18:32:35-05:00"
+  },
+  "events": "r4-on-load.tsv",
+  "load_at_seconds": 120.0,
+  "method": "time from the end of each word in the audio to when it reached the screen, the same measure as the latency result",
+  "before_load": {
+    "words": 317,
+    "median_ms": 2258,
+    "p95_ms": 3538.0,
+    "stdev_ms": 823
+  },
+  "after_load": {
+    "words": 542,
+    "median_ms": 2627.0,
+    "p95_ms": 4921.149999999998,
+    "stdev_ms": 1053
+  }
+}
