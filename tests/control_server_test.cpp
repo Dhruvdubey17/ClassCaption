@@ -18,7 +18,7 @@
 
 using namespace std;
 using namespace classcaption;
-using json = nlohmann::json;
+using nlohmann::json;
 
 namespace {
 

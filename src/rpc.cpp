@@ -3,7 +3,7 @@
 #include <exception>
 
 using namespace std;
-using json = nlohmann::json;
+using nlohmann::json;
 
 namespace classcaption {
 namespace {
