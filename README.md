@@ -107,6 +107,89 @@ microphone ──> ring buffer ──> Silero VAD ──> utterance ──> Whis
 
 Source layout: `include/classcaption/` has one header per stage, `src/` the implementations, `src/window/` the caption window, `tests/` mirrors `src/`.
 
+## Embedded Linux
+
+The same code builds for ARM64 Linux without the window and runs on an emulated board. Buildroot builds the image, and QEMU boots it.
+
+- Board: QEMU `virt`, Cortex-A53, 2 cores, 2 GB, plain emulation (TCG, no hardware acceleration).
+- Buildroot 2026.02.3, defconfig `embedded/configs/classcaption_qemu_aarch64_defconfig`, with `embedded/` as the `BR2_EXTERNAL` tree. Linux 6.18.7, glibc, gcc 14.3.
+- Model: `ggml-tiny.en.bin` on the `cpu` backend. large-v3-turbo is far too heavy for this board. The image's config is `/usr/share/classcaption/config.ini`: high-pass filter at 100 Hz and the step controller on.
+
+### Build and boot
+
+Buildroot needs Linux. On a Mac, run it in a Debian container with the Buildroot output on a Docker volume, not on the Mac's filesystem. The first build takes an hour or more. The build uses committed code only.
+
+```
+scripts/fetch_models.sh            # tiny.en and the Silero model go into the image
+uv run scripts/bench.py fetch      # optional: a 5.7-minute talk goes in as lecture.wav
+embedded/build.sh <work-dir>       # downloads Buildroot 2026.02.3 and builds into <work-dir>/output
+scripts/run_qemu.sh <work-dir>/output          # boot, log in as root, guest port 8080 forwarded
+scripts/run_qemu.sh <work-dir>/output smoke    # caption jfk.wav, call status, print SMOKE TEST PASSED
+```
+
+Buildroot cross-compiles the CMake project with its own aarch64 toolchain. The same toolchain builds it outside Buildroot too:
+
+```
+cmake -S . -B build-arm64 -DCMAKE_TOOLCHAIN_FILE=<work-dir>/output/host/share/buildroot/toolchainfile.cmake \
+  -DCMAKE_BUILD_TYPE=Release -DCLASSCAPTION_WINDOW=OFF -DCLASSCAPTION_COREML=OFF \
+  -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DBUILD_SHARED_LIBS=OFF
+cmake --build build-arm64 --target classcaption --parallel
+```
+
+### Status page
+
+`classcaption serve` takes JSON-RPC 2.0 calls (`session.start`, `session.stop`, `status`, `settings.get`, `settings.set`) on a Unix socket. `tools/status_bridge.py` serves `web/status.html` and passes its calls on to the socket. On the board:
+
+```
+classcaption serve --config /usr/share/classcaption/config.ini &
+python3 /usr/share/classcaption/tools/status_bridge.py --socket /run/classcaption.sock --host 0.0.0.0 --port 8080 &
+```
+
+Then open http://localhost:8080 on the Mac, or call it directly:
+
+```
+curl -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"session.start","params":{"input":"/usr/share/classcaption/jfk.wav"}}' \
+  http://localhost:8080/rpc
+```
+
+The bridge has no authentication, so it listens on 127.0.0.1 unless `--host` says otherwise. On the board it has to listen on 0.0.0.0 for QEMU's port forward to reach it.
+
+### Step controller
+
+With `adaptive_step = true`, a PI controller resizes `step_ms` (the audio between passes) after every pass to hold the processing delay near `target_delay_ms`. That delay is wall time since the start minus the audio captioned so far. It only means something with file input played in real time: the file source waits when the buffer is full, but the microphone drops audio past 30 s, and then the delay reads low. `step_ms` stays between 500 and 3000 ms.
+
+### Results on the board
+
+| Measurement | Result |
+|---|---|
+| Smoke test (caption jfk.wav, status over the socket) | passes |
+| Start, status and stop over RPC from the Mac with `curl` | work; stop returns 502 through the bridge (below) |
+| Time per Whisper pass, tiny.en | 149 to 162 s |
+| jfk.wav (11 s), fed as fast as it keeps up | 774 s |
+| Caption delay p50 and p95, controller off and on, before and after `stress-ng` | not measured (below) |
+
+Under TCG the board is about 70 times slower than real time. A pass takes longer than the controller's largest step, so with real-time audio the delay grows for the whole run, controller on or off. The load test needs a faster board setup first.
+
+`session.stop` waits for the pass in progress. At about 150 s a pass, that is longer than the bridge's 60 s socket timeout, so the page gets a 502 even though the session stops.
+
+### High-pass filter and hum
+
+Measured on the Mac (M3, large-v3-turbo on coreml), not on the board. No fan recording was used: the noise is synthetic, a 60 Hz tone with harmonics at 120, 180 and 240 Hz plus white noise, 5 minutes at 16 kHz. The talk is RobertGupta from TED-LIUM, with the noise looped under it.
+
+| `highpass_hz` | Speech segments the VAD opened on 5 min of hum | WER, hum under the talk |
+|---|---|---|
+| 0 (off) | 0 | 8.78% |
+| 100 | 0 | 7.87% |
+
+Source: `bench/results/hum.json`. Silero VAD opened no segments on this hum with or without the filter, so this run shows no false triggers for the filter to remove. A recording of a real fan is still to do.
+
+### Not done
+
+- No real ARM board. Everything ran under QEMU.
+- QEMU has no microphone. The board captions WAV files only.
+- The load test (caption delay with the controller off and on, under `stress-ng`) has not been run.
+
 ## Design decisions
 
 ### Whisper through whisper.cpp, not NVIDIA Parakeet
@@ -143,7 +226,7 @@ Every tunable lives in `Config`, read from `config.ini` with flags on top. Chang
 
 ## Limitations
 
-- macOS on Apple Silicon only. There is no Windows or Linux build yet.
+- The caption window is macOS only. Linux builds without it (see Embedded Linux). There is no Windows build.
 - English only in practice. `language` can be changed, but nothing else has been tested.
 - The caption window draws its own text, so screen readers cannot read it. The `.vtt` file can be read with any screen reader.
 - No speaker labels and no translation.
