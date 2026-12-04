@@ -210,14 +210,30 @@ What this does not show:
 
 ### High-pass filter and hum
 
-This ran on the Mac (M3, large-v3-turbo on coreml), not on the board. The noise is synthetic: a 60 Hz tone with harmonics at 120, 180 and 240 Hz, plus white noise, 5 minutes at 16 kHz. For WER it is looped under the RobertGupta talk from TED-LIUM.
+This ran on the Mac (M3, large-v3-turbo on coreml), not on the board. Each noise ran twice, with `highpass_hz` 0 (off) and 100. On the noise alone the benchmark counts the speech segments Silero VAD opened and the caption words Whisper wrote. For WER the noise is looped under the RobertGupta talk from TED-LIUM.
 
-| `highpass_hz` | Speech segments the VAD opened on 5 min of hum | WER, hum under the talk |
-|---|---|---|
-| 0 (off) | 0 | 8.78% |
-| 100 | 0 | 7.87% |
+Two kinds of noise:
 
-Source: `bench/results/hum.json`. Silero VAD opened no segments on this hum with or without the filter, so there were no false triggers for the filter to remove. A real fan recording is still to do.
+- Synthetic: a 60 Hz tone with harmonics at 120, 180 and 240 Hz, plus white noise, 5 minutes at 16 kHz.
+- Public recordings from the [DEMAND](https://doi.org/10.5281/zenodo.1227121) noise dataset (Thiemann, Ito and Vincent, 2013): a washroom with a front-loading washer running (DWASHING), a kitchen during food preparation (DKITCHEN), a small office with people using computers (OOFFICE) and a passenger car (TCAR). Channel 1 of DEMAND's 16-microphone array, the 16 kHz files, 5 minutes each. These recordings were not made with this project's microphone. A fifth environment, a city bus (TBUS), was dropped before its runs because Whisper wrote two fluent sentences on it with the filter off, which points to people talking.
+
+Each DEMAND clip ran at two levels, both fixed before any run: as recorded, and scaled to the same RMS as the synthetic hum (-27.7 dBFS). The scaled office clip clips 1329 of 4.8 million samples and the scaled kitchen clip 4.
+
+| Noise | Level | Speech segments on 5 min of noise, off / on | Caption words on the noise, off / on | WER, noise under the talk, off / on |
+|---|---|---|---|---|
+| Synthetic hum | as made | 0 / 0 | not measured | 8.78% / 7.87% |
+| DEMAND washer | as recorded | 0 / 0 | 0 / 0 | 7.98% / 8.32% |
+| DEMAND kitchen | as recorded | 0 / 0 | 0 / 0 | 7.75% / 7.41% |
+| DEMAND office | as recorded | 0 / 0 | 0 / 0 | 8.89% / 8.32% |
+| DEMAND car | as recorded | 0 / 0 | 0 / 0 | 8.10% / 9.24% |
+| DEMAND washer | same RMS | 0 / 0 | 0 / 0 | 7.75% / 8.55% |
+| DEMAND kitchen | same RMS | 0 / 1 | 0 / 2 | 9.35% / 7.41% |
+| DEMAND office | same RMS | 1 / 1 | 2 / 1 | 8.55% / 7.98% |
+| DEMAND car | same RMS | 0 / 0 | 0 / 0 | 9.01% / 8.44% |
+
+Sources: `bench/results/hum.json` and `bench/results/hum-demand-*.json` (`-rms` is the same-RMS level). The two words were "Thank you." each time. The one word with the filter on for the office clip is a lone ".".
+
+Between 85% and 99.8% of each DEMAND clip's energy is below 100 Hz, yet Silero VAD opened only one segment across the eight runs with the filter off. So on this noise the filter had almost no false captions to stop, and it did not reduce them: the eight runs wrote 2 words with the filter off and 3 with it on. WER was lower with the filter in 5 of 8 runs and higher in 3, by -1.94 to +1.14 points. Each case ran once.
 
 ### Not done
 
@@ -287,5 +303,7 @@ Benchmarks: `uv run scripts/bench.py fetch`, then `accuracy`, `latency`, and `sc
 ## Data and credits
 
 Accuracy and latency use talks from the TED-LIUM release 3 test set (CC BY-NC-ND 3.0), through the `distil-whisper/tedlium-long-form` copy on Hugging Face. The audio is downloaded locally and never committed. The test clip `jfk.wav` ships with whisper.cpp.
+
+The hum benchmark uses noise from DEMAND by Joachim Thiemann, Nobutaka Ito and Emmanuel Vincent ([Zenodo record 1227121](https://doi.org/10.5281/zenodo.1227121)). Its documentation gives the license as CC BY-SA 3.0 and the Zenodo page as CC BY 4.0. Only the measurements are committed, not the audio.
 
 Built on [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [miniaudio](https://github.com/mackron/miniaudio), [Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://github.com/glfw/glfw) and [doctest](https://github.com/doctest/doctest).
